@@ -1,0 +1,1554 @@
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+  }
+
+  body {
+    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    background: #1a1a2e;
+    color: #e0e0e0;
+    min-height: 100vh;
+  }
+
+  /* ===== SETUP SCREEN ===== */
+  #setup-screen {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    min-height: 100vh;
+    background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  }
+
+  #setup-screen.hidden {
+    display: none;
+  }
+
+  #setup-panel {
+    background: #16213e;
+    border: 2px solid #0f3460;
+    border-radius: 12px;
+    padding: 40px;
+    width: 500px;
+    max-width: 90vw;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.5);
+  }
+
+  #setup-panel h1 {
+    text-align: center;
+    color: #e94560;
+    font-size: 2em;
+    margin-bottom: 8px;
+    text-shadow: 0 0 10px rgba(233,69,96,0.3);
+  }
+
+  #setup-panel .subtitle {
+    text-align: center;
+    color: #888;
+    margin-bottom: 30px;
+    font-size: 0.95em;
+  }
+
+  .form-group {
+    margin-bottom: 20px;
+  }
+
+  .form-group label {
+    display: block;
+    margin-bottom: 8px;
+    color: #ccc;
+    font-weight: 600;
+  }
+
+  .form-group input, .form-group select {
+    width: 100%;
+    padding: 12px 15px;
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    color: #e0e0e0;
+    font-size: 1em;
+    outline: none;
+    transition: border-color 0.3s;
+  }
+
+  .form-group input:focus, .form-group select:focus {
+    border-color: #e94560;
+  }
+
+  .party-selection {
+    display: flex;
+    gap: 10px;
+  }
+
+  .party-btn {
+    flex: 1;
+    padding: 12px;
+    border: 2px solid #333;
+    border-radius: 8px;
+    background: #0f3460;
+    color: #fff;
+    font-size: 1em;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.3s;
+  }
+
+  .party-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+  }
+
+  .party-btn.selected {
+    border-color: #fff;
+    box-shadow: 0 0 15px rgba(255,255,255,0.2);
+  }
+
+  .party-btn.democrat { border-color: #2980b9; }
+  .party-btn.democrat.selected { box-shadow: 0 0 15px rgba(41,128,185,0.5); background: #1a5276; }
+  .party-btn.republican { border-color: #c0392b; }
+  .party-btn.republican.selected { box-shadow: 0 0 15px rgba(192,57,43,0.5); background: #7b241c; }
+  .party-btn.independent { border-color: #f39c12; }
+  .party-btn.independent.selected { box-shadow: 0 0 15px rgba(243,156,18,0.5); background: #7d6608; }
+
+  #start-btn {
+    width: 100%;
+    padding: 14px;
+    background: #e94560;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 1.1em;
+    font-weight: 700;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background 0.3s;
+  }
+
+  #start-btn:hover {
+    background: #c0392b;
+  }
+
+  /* ===== GAME SCREEN ===== */
+  #game-screen {
+    display: none;
+    min-height: 100vh;
+  }
+
+  #game-screen.active {
+    display: block;
+  }
+
+  /* ===== TOP BAR ===== */
+  #top-bar {
+    background: #16213e;
+    border-bottom: 2px solid #0f3460;
+    padding: 12px 24px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr auto;
+    align-items: center;
+    gap: 20px;
+  }
+
+  #player-info {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  #player-avatar {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    background: #2c3e50;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.5em;
+    font-weight: bold;
+    border: 2px solid #555;
+  }
+
+  #player-avatar.democrat { background: #2980b9; border-color: #3498db; }
+  #player-avatar.republican { background: #c0392b; border-color: #e74c3c; }
+  #player-avatar.independent { background: #f39c12; border-color: #f1c40f; }
+
+  #player-details h2 {
+    font-size: 1.2em;
+    color: #fff;
+  }
+
+  #player-details .player-rank {
+    font-size: 0.85em;
+    color: #e94560;
+    font-weight: 600;
+  }
+
+  #player-details .player-party {
+    font-size: 0.8em;
+    color: #888;
+  }
+
+  #stats-bar {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    justify-self: end;
+  }
+
+  .stat-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 0.85em;
+  }
+
+  .stat-label {
+    color: #888;
+    min-width: 80px;
+  }
+
+  .stat-bar-bg {
+    width: 140px;
+    height: 10px;
+    background: #0a0a1a;
+    border-radius: 5px;
+    overflow: hidden;
+  }
+
+  .stat-bar-fill {
+    height: 100%;
+    border-radius: 5px;
+    transition: width 0.5s ease;
+  }
+
+  .stat-bar-fill.influence { background: linear-gradient(90deg, #f39c12, #e67e22); }
+  .stat-bar-fill.reputation { background: linear-gradient(90deg, #2ecc71, #27ae60); }
+  .stat-bar-fill.approval { background: linear-gradient(90deg, #3498db, #2980b9); }
+
+  .stat-value {
+    color: #fff;
+    min-width: 35px;
+    text-align: right;
+    font-weight: 600;
+  }
+
+  #turn-display {
+    text-align: center;
+  }
+
+  #turn-display .turn-label {
+    font-size: 0.75em;
+    color: #666;
+  }
+
+  #turn-display .turn-number {
+    font-size: 1.8em;
+    font-weight: 700;
+    color: #e94560;
+  }
+
+  #next-turn-btn {
+    padding: 10px 24px;
+    background: #e94560;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 1em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.3s, transform 0.2s;
+  }
+
+  #next-turn-btn:hover {
+    background: #c0392b;
+    transform: scale(1.05);
+  }
+
+  /* ===== MAIN CONTENT ===== */
+  #main-content {
+    display: grid;
+    grid-template-columns: 1fr 320px;
+    gap: 0;
+    min-height: calc(100vh - 80px - 120px);
+  }
+
+  /* ===== GAME LOG (LEFT PANEL) ===== */
+  #game-log {
+    background: #12122a;
+    padding: 20px;
+    overflow-y: auto;
+    max-height: calc(100vh - 220px);
+    border-right: 1px solid #0f3460;
+  }
+
+  .log-entry {
+    margin-bottom: 12px;
+    padding: 12px 16px;
+    border-radius: 8px;
+    border-left: 3px solid #555;
+    background: rgba(255,255,255,0.02);
+    animation: fadeIn 0.3s ease;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(-10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .log-entry.event { border-left-color: #3498db; }
+  .log-entry.action { border-left-color: #2ecc71; }
+  .log-entry.vote { border-left-color: #9b59b6; }
+  .log-entry.success { border-left-color: #2ecc71; background: rgba(46,204,113,0.05); }
+  .log-entry.failure { border-left-color: #e74c3c; background: rgba(231,76,60,0.05); }
+  .log-entry.random { border-left-color: #f39c12; background: rgba(243,156,18,0.05); }
+  .log-entry.headline {
+    border-left-color: #e94560;
+    background: rgba(233,69,96,0.08);
+    font-style: italic;
+    text-align: center;
+    border: 1px solid rgba(233,69,96,0.2);
+    border-left: 3px solid #e94560;
+  }
+
+  .log-entry .log-title {
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 4px;
+    font-size: 0.95em;
+  }
+
+  .log-entry .log-desc {
+    color: #aaa;
+    font-size: 0.85em;
+    line-height: 1.5;
+  }
+
+  .log-entry .log-meta {
+    color: #666;
+    font-size: 0.78em;
+    margin-top: 6px;
+  }
+
+  /* ===== ACTIONS PANEL (RIGHT) ===== */
+  #actions-panel {
+    background: #16213e;
+    padding: 20px;
+    overflow-y: auto;
+    max-height: calc(100vh - 220px);
+  }
+
+  #actions-panel h3 {
+    color: #e94560;
+    font-size: 1em;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #0f3460;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .action-section {
+    margin-bottom: 20px;
+  }
+
+  .action-section h4 {
+    color: #888;
+    font-size: 0.8em;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    margin-bottom: 10px;
+  }
+
+  .action-btn {
+    width: 100%;
+    padding: 12px 16px;
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    color: #e0e0e0;
+    font-size: 0.9em;
+    cursor: pointer;
+    text-align: left;
+    transition: all 0.2s;
+    margin-bottom: 8px;
+  }
+
+  .action-btn:hover {
+    background: #1a4a8a;
+    border-color: #e94560;
+    transform: translateX(4px);
+  }
+
+  .action-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .action-btn .btn-title {
+    font-weight: 600;
+    color: #fff;
+    display: block;
+  }
+
+  .action-btn .btn-desc {
+    font-size: 0.8em;
+    color: #888;
+    margin-top: 4px;
+    display: block;
+  }
+
+  /* ===== BOTTOM BAR ===== */
+  #bottom-bar {
+    background: #16213e;
+    border-top: 2px solid #0f3460;
+    padding: 16px 24px;
+    min-height: 120px;
+  }
+
+  #bottom-bar h3 {
+    color: #e94560;
+    font-size: 0.9em;
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #bill-trackers {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+
+  .bill-card {
+    background: #0f3460;
+    border-radius: 8px;
+    padding: 14px 18px;
+    min-width: 250px;
+    flex: 1;
+    border: 1px solid #1a4a8a;
+  }
+
+  .bill-card .bill-name {
+    font-weight: 700;
+    color: #fff;
+    font-size: 0.9em;
+    margin-bottom: 8px;
+  }
+
+  .bill-card .bill-status {
+    font-size: 0.78em;
+    padding: 3px 8px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 8px;
+  }
+
+  .bill-status.introduced { background: #2c3e50; color: #95a5a6; }
+  .bill-status.lobbying { background: #7d3c98; color: #fff; }
+  .bill-status.voting { background: #e67e22; color: #fff; }
+  .bill-status.passed { background: #27ae60; color: #fff; }
+  .bill-status.failed { background: #c0392b; color: #fff; }
+
+  .bill-card .bill-progress {
+    width: 100%;
+    height: 6px;
+    background: #1a1a2e;
+    border-radius: 3px;
+    overflow: hidden;
+    margin-top: 8px;
+  }
+
+  .bill-card .bill-progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #e94560, #f39c12);
+    transition: width 0.5s;
+  }
+
+  .bill-card .bill-stats {
+    font-size: 0.78em;
+    color: #888;
+    margin-top: 6px;
+  }
+
+  .bill-card .bill-category {
+    font-size: 0.75em;
+    color: #666;
+    margin-top: 4px;
+  }
+
+  /* ===== MODAL ===== */
+
+  /* ===== AMENDMENT STYLING ===== */
+  .amendment-option {
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .amendment-option:hover {
+    background: #1a4a8a;
+    border-color: #5dade2;
+  }
+
+  .amendment-option.selected {
+    background: #1a5276;
+    border-color: #3498db;
+    box-shadow: 0 0 10px rgba(52,152,219,0.3);
+  }
+
+  .amendment-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .amendment-icon {
+    font-size: 1.3em;
+    width: 30px;
+    text-align: center;
+  }
+
+  .amendment-name {
+    font-weight: 600;
+    color: #fff;
+    flex: 1;
+  }
+
+  .amendment-diff {
+    font-size: 0.8em;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 4px;
+    background: rgba(0,0,0,0.3);
+  }
+
+  .amendment-desc {
+    font-size: 0.82em;
+    color: #aaa;
+    margin-bottom: 6px;
+    font-style: italic;
+  }
+
+  .amendment-effects {
+    font-size: 0.78em;
+    color: #888;
+    padding-left: 40px;
+  }
+
+  .amendment-actions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 16px 0;
+    padding: 10px;
+    background: rgba(0,0,0,0.2);
+    border-radius: 6px;
+  }
+
+  #amendment-count {
+    font-weight: 700;
+    color: #3498db;
+    font-size: 1.1em;
+    margin-right: 8px;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: space-between;
+    margin: 16px 0;
+  }
+
+  .modal-btn {
+    flex: 1;
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    font-size: 0.95em;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .modal-btn.primary {
+    background: #3498db;
+    color: #fff;
+  }
+
+  .modal-btn.primary:hover {
+    background: #2980b9;
+  }
+
+  .modal-btn.primary:disabled {
+    background: #2c3e50;
+    color: #666;
+    cursor: not-allowed;
+  }
+
+  .modal-btn.secondary {
+    background: #2c3e50;
+    color: #ccc;
+  }
+
+  .modal-btn.secondary:hover {
+    background: #3d566e;
+  }
+
+  .bill-amendments {
+    margin-top: 6px;
+    font-size: 0.85em;
+    color: #3498db;
+    padding: 4px 0;
+  }
+
+  /* ===== PROVISION STYLING ===== */
+  .provision-option {
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    cursor: pointer;
+    transition: all 0.2s;
+    position: relative;
+  }
+
+  .provision-option:hover {
+    background: #1a4a8a;
+    border-color: #5dade2;
+  }
+
+  .provision-option.selected {
+    background: #1a3a5c;
+    border-color: #5dade2;
+    box-shadow: 0 0 10px rgba(52,152,219,0.3);
+  }
+
+  .provision-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .provision-icon {
+    font-size: 1.2em;
+    width: 28px;
+    text-align: center;
+  }
+
+  .provision-name {
+    font-weight: 600;
+    color: #fff;
+    flex: 1;
+    font-size: 0.9em;
+  }
+
+  .provision-type-tag {
+    font-size: 0.65em;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+    text-transform: uppercase;
+  }
+
+  .provision-desc {
+    font-size: 0.8em;
+    color: #aaa;
+    margin-bottom: 6px;
+    margin-left: 38px;
+    font-style: italic;
+  }
+
+  .provision-effects {
+    font-size: 0.75em;
+    color: #888;
+    margin-left: 38px;
+    margin-bottom: 6px;
+  }
+
+  .provision-funding {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    margin-left: 38px;
+    padding: 8px 12px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 6px;
+  }
+
+  .provision-funding label {
+    color: #888;
+    font-size: 0.78em;
+    min-width: 80px;
+  }
+
+  .funding-slider {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 6px;
+    background: #1a4a8a;
+    border-radius: 3px;
+    outline: none;
+    max-width: 200px;
+  }
+
+  .funding-slider::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #3498db;
+    cursor: pointer;
+    border: 2px solid #fff;
+  }
+
+  .funding-slider::-moz-range-thumb {
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #3498db;
+    cursor: pointer;
+    border: 2px solid #fff;
+  }
+
+  .funding-value, .funding-value-modify {
+    color: #f39c12;
+    font-weight: bold;
+    font-size: 0.85em;
+    min-width: 70px;
+    text-align: right;
+  }
+
+  .bill-provisions {
+    font-size: 0.75em;
+    color: #3498db;
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+
+  .bill-lobby-status {
+    margin-top: 4px;
+    line-height: 1.4;
+  }
+
+  #modify-amend-count, #modify-prov-count {
+    font-weight: 700;
+    color: #3498db;
+    font-size: 1.1em;
+    margin-right: 8px;
+  }
+
+  .bill-modify-btn {
+    font-size: 0.7em;
+    padding: 2px 8px;
+    margin-top: 6px;
+    background: #1a4a8a;
+    color: #fff;
+    border: 1px solid #3498db;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: background 0.2s;
+  }
+
+  .bill-modify-btn:hover {
+    background: #2c5f9e;
+  }
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+  }
+
+  .modal-overlay.active {
+    display: flex;
+  }
+
+  .modal {
+    background: #16213e;
+    border: 2px solid #0f3460;
+    border-radius: 12px;
+    padding: 30px;
+    width: 500px;
+    max-width: 90vw;
+    max-height: 80vh;
+    overflow-y: auto;
+  }
+
+  .modal h2 {
+    color: #e94560;
+    margin-bottom: 20px;
+    font-size: 1.3em;
+  }
+
+  .modal-option {
+    padding: 12px 16px;
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  .modal-option:hover {
+    background: #1a4a8a;
+    border-color: #e94560;
+  }
+
+  .modal-option .opt-name {
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .modal-option .opt-detail {
+    font-size: 0.82em;
+    color: #888;
+    margin-top: 4px;
+  }
+
+  .modal-close {
+    margin-top: 16px;
+    padding: 10px 24px;
+    background: #333;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    cursor: pointer;
+    font-size: 0.95em;
+  }
+
+  .modal-close:hover {
+    background: #555;
+  }
+
+  /* ===== COALition MODal ===== */
+  #coalition-modal-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.7);
+    z-index: 1000;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #coalition-modal-overlay.active {
+    display: flex;
+  }
+
+  #coalition-modal-content {
+    background: #16213e;
+    border: 2px solid #e94560;
+    border-radius: 12px;
+    padding: 24px;
+    max-width: 800px;
+    max-height: 85vh;
+    overflow-y: auto;
+    width: 90%;
+    box-shadow: 0 10px 50px rgba(0, 0, 0, 0.7);
+    animation: modalSlideIn 0.3s ease-out;
+  }
+
+  @keyframes modalSlideIn {
+    from {
+      transform: translateY(-20px);
+      opacity: 0;
+    }
+    to {
+      transform: translateY(0);
+      opacity: 1;
+    }
+  }
+
+  .coalition-card {
+    transition: all 0.3s ease;
+  }
+
+  .coalition-card:hover {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(233, 69, 96, 0.5);
+    transform: translateY(-2px);
+  }
+
+  /* ===== MEMBER CARD (for lobbying) ===== */
+  .member-card {
+    background: #0f3460;
+    border-radius: 8px;
+    padding: 14px;
+    margin-bottom: 10px;
+    border: 1px solid #1a4a8a;
+  }
+
+  .member-card .member-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 8px;
+  }
+
+  .member-card .member-name {
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .member-card .member-party-tag {
+    font-size: 0.75em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+
+  .member-party-tag.democrat { background: #2980b9; color: #fff; }
+  .member-party-tag.republican { background: #c0392b; color: #fff; }
+  .member-party-tag.independent { background: #f39c12; color: #fff; }
+
+  .member-card .member-info {
+    font-size: 0.8em;
+    color: #888;
+    margin-bottom: 8px;
+  }
+
+  .member-card .member-influence {
+    font-size: 0.8em;
+    color: #f39c12;
+  }
+
+  .lobby-actions {
+    display: flex;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .lobby-btn {
+    flex: 1;
+    padding: 8px;
+    background: #1a4a8a;
+    border: 1px solid #2c5f9e;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.78em;
+    cursor: pointer;
+    text-align: center;
+    transition: background 0.2s;
+  }
+
+  .lobby-btn:hover {
+    background: #2c5f9e;
+  }
+
+  /* ===== OFFER CARDS (for alliance offers) ===== */
+  .offer-card {
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 10px;
+    padding: 16px;
+    margin-bottom: 12px;
+    transition: border-color 0.2s;
+  }
+
+  .offer-card:hover {
+    border-color: #e94560;
+  }
+
+  .offer-header {
+    font-weight: 700;
+    color: #fff;
+    font-size: 1em;
+    margin-bottom: 4px;
+  }
+
+  .offer-icon {
+    margin-right: 6px;
+  }
+
+  .offer-tag {
+    display: inline-block;
+    font-size: 0.72em;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 700;
+    margin: 4px 0;
+  }
+
+  .offer-tag.very-high {
+    background: rgba(233, 69, 96, 0.25);
+    color: #e94560;
+    border: 1px solid #e94560;
+  }
+
+  .offer-tag.high {
+    background: rgba(243, 156, 18, 0.2);
+    color: #f39c12;
+    border: 1px solid #f39c12;
+  }
+
+  .offer-tag.medium {
+    background: rgba(52, 152, 219, 0.2);
+    color: #3498db;
+    border: 1px solid #3498db;
+  }
+
+  .offer-desc {
+    font-size: 0.8em;
+    color: #aaa;
+    margin-bottom: 10px;
+  }
+
+  .offer-select {
+    width: 100%;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    background: #16213e;
+    border: 1px solid #1a4a8a;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 0.82em;
+    outline: none;
+    cursor: pointer;
+  }
+
+  .offer-select:hover {
+    border-color: #2c5f9e;
+  }
+
+  .offer-select option {
+    background: #16213e;
+    color: #fff;
+  }
+
+  /* ===== WIN SCREEN ===== */
+  #win-screen {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 2000;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    text-align: center;
+  }
+
+  #win-screen.active {
+    display: flex;
+  }
+
+  #win-screen h1 {
+    font-size: 3em;
+    color: #f39c12;
+    text-shadow: 0 0 30px rgba(243,156,18,0.5);
+    margin-bottom: 20px;
+  }
+
+  #win-screen p {
+    font-size: 1.2em;
+    color: #ccc;
+    max-width: 500px;
+  }
+
+  #restart-btn {
+    margin-top: 30px;
+    padding: 14px 40px;
+    background: #e94560;
+    border: none;
+    border-radius: 8px;
+    color: #fff;
+    font-size: 1.1em;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  #restart-btn:hover {
+    background: #c0392b;
+  }
+
+  /* ===== CHAMBER VOTE OVERLAY ===== */
+  #chamber-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 1500;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #chamber-overlay.active {
+    display: flex;
+  }
+
+  #chamber-container {
+    background: linear-gradient(180deg, #1a1a2e 0%, #0a0a1a 100%);
+    border: 3px solid #0f3460;
+    border-radius: 16px;
+    padding: 20px;
+    width: 700px;
+    max-width: 95vw;
+    max-height: 90vh;
+    overflow-y: auto;
+    box-shadow: 0 0 60px rgba(15, 52, 96, 0.5);
+  }
+
+  #chamber-header {
+    text-align: center;
+    margin-bottom: 16px;
+  }
+
+  #chamber-header h2 {
+    color: #e94560;
+    font-size: 1.3em;
+    text-shadow: 0 0 10px rgba(233,69,96,0.3);
+  }
+
+  #chamber-bill-name {
+    color: #3498db;
+    font-size: 0.95em;
+    font-weight: 600;
+    margin-top: 4px;
+  }
+
+  #chamber-visual {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 16px;
+  }
+
+  #chamber-podium {
+    text-align: center;
+    margin-bottom: 12px;
+    padding: 8px 24px;
+    background: rgba(15, 52, 96, 0.5);
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    position: relative;
+    z-index: 2;
+  }
+
+  .podium-icon {
+    font-size: 1.5em;
+  }
+
+  .podium-label {
+    font-size: 0.7em;
+    color: #888;
+    margin-top: 2px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #chamber-seats {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    padding: 16px 20px;
+    background: rgba(0,0,0,0.3);
+    border-radius: 50% 50% 20px 20px / 60% 60% 20px 20px;
+    border: 2px solid #1a4a8a;
+    border-top: none;
+    width: 100%;
+    max-width: 600px;
+    position: relative;
+    z-index: 1;
+  }
+
+  #chamber-seats::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(180deg, #1a4a8a, transparent);
+    opacity: 0.3;
+  }
+
+  .chamber-seat {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    border: 2px solid rgba(255,255,255,0.1);
+    transition: all 0.3s ease;
+    cursor: default;
+    position: relative;
+    flex-shrink: 0;
+  }
+
+  .chamber-seat.democrat {
+    background: rgba(41, 128, 185, 0.25);
+    border-color: rgba(41, 128, 185, 0.4);
+  }
+
+  .chamber-seat.republican {
+    background: rgba(192, 57, 43, 0.25);
+    border-color: rgba(192, 57, 43, 0.4);
+  }
+
+  .chamber-seat.independent {
+    background: rgba(243, 156, 18, 0.25);
+    border-color: rgba(243, 156, 18, 0.4);
+  }
+
+  .chamber-seat.vote-yea {
+    background: rgba(46, 204, 113, 0.8) !important;
+    border-color: #2ecc71 !important;
+    box-shadow: 0 0 8px rgba(46, 204, 113, 0.5);
+  }
+
+  .chamber-seat.vote-nay {
+    background: rgba(231, 76, 60, 0.8) !important;
+    border-color: #e74c3c !important;
+    box-shadow: 0 0 8px rgba(231, 76, 60, 0.5);
+  }
+
+  .chamber-seat.vote-abstain {
+    background: rgba(149, 165, 166, 0.5) !important;
+    border-color: #7f8c8d !important;
+    box-shadow: none;
+  }
+
+  /* Tally display */
+  #chamber-tally {
+    display: flex;
+    justify-content: center;
+    gap: 16px;
+    padding: 12px;
+    background: rgba(0,0,0,0.4);
+    border-radius: 8px;
+    border: 1px solid #1a4a8a;
+    margin-top: 8px;
+  }
+
+  .tally-item {
+    text-align: center;
+    padding: 4px 16px;
+  }
+
+  .tally-label {
+    display: block;
+    font-size: 0.7em;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #888;
+    margin-bottom: 4px;
+  }
+
+  .tally-count {
+    display: block;
+    font-size: 1.8em;
+    font-weight: 700;
+  }
+
+  .tally-yea .tally-count { color: #2ecc71; }
+  .tally-nay .tally-count { color: #e74c3c; }
+  .tally-abstain .tally-count { color: #95a5a6; }
+  .tally-total .tally-count { color: #fff; }
+
+  /* Result reveal */
+  #chamber-result {
+    text-align: center;
+    padding: 20px;
+    margin-top: 12px;
+    border-radius: 12px;
+    animation: resultReveal 0.6s ease;
+  }
+
+  #chamber-result.hidden {
+    display: none;
+  }
+
+  @keyframes resultReveal {
+    0% { transform: scale(0.5); opacity: 0; }
+    60% { transform: scale(1.1); }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  #chamber-result.passed {
+    background: rgba(46, 204, 113, 0.15);
+    border: 2px solid #2ecc71;
+    box-shadow: 0 0 30px rgba(46, 204, 113, 0.2);
+  }
+
+  #chamber-result.failed {
+    background: rgba(231, 76, 60, 0.15);
+    border: 2px solid #e74c3c;
+    box-shadow: 0 0 30px rgba(231, 76, 60, 0.2);
+  }
+
+  #chamber-result-icon {
+    font-size: 2.5em;
+    margin-bottom: 8px;
+  }
+
+  #chamber-result-text {
+    font-size: 1.3em;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+
+  #chamber-result.passed #chamber-result-text { color: #2ecc71; }
+  #chamber-result.failed #chamber-result-text { color: #e74c3c; }
+
+  #chamber-result-detail {
+    font-size: 0.85em;
+    color: #aaa;
+  }
+
+  /* Chamber controls */
+  #chamber-controls {
+    text-align: center;
+    margin-top: 12px;
+  }
+
+  #chamber-skip-btn {
+    padding: 8px 20px;
+    background: #2c3e50;
+    border: 1px solid #555;
+    border-radius: 6px;
+    color: #aaa;
+    font-size: 0.85em;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+
+  #chamber-skip-btn:hover {
+    background: #3d566e;
+    color: #fff;
+  }
+
+  /* ===== COMMITTEE BOARD ===== */
+  .committee-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  .committee-card {
+    background: #0f3460;
+    border: 1px solid #1a4a8a;
+    border-radius: 10px;
+    padding: 14px 16px;
+    transition: all 0.2s;
+  }
+
+  .committee-card:hover {
+    background: #1a4a8a;
+    border-color: #3498db;
+    transform: translateY(-2px);
+  }
+
+  .committee-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+  }
+
+  .committee-icon {
+    font-size: 1.5em;
+  }
+
+  .committee-name {
+    font-weight: 700;
+    color: #fff;
+    font-size: 0.95em;
+  }
+
+  .committee-chair {
+    font-size: 0.82em;
+    color: #aaa;
+    margin-bottom: 4px;
+  }
+
+  .committee-status {
+    font-size: 0.82em;
+    margin-bottom: 6px;
+  }
+
+  .committee-meta {
+    font-size: 0.75em;
+    color: #888;
+  }
+
+  /* ===== SCROLLBAR ===== */
+  ::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #1a1a2e;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 3px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #555;
+  }
+
+  /* ===== RESPONSIVE ===== */
+  @media (max-width: 900px) {
+    #main-content {
+      grid-template-columns: 1fr;
+    }
+
+    #game-log {
+      max-height: 300px;
+    }
+
+    #actions-panel {
+      max-height: none;
+      border-right: none;
+      border-top: 1px solid #0f3460;
+    }
+
+    #top-bar {
+      grid-template-columns: 1fr;
+      gap: 10px;
+    }
+
+    #stats-bar {
+      justify-self: start;
+    }
+
+    #turn-display {
+      display: none;
+    }
+  }
+
+/* ============================================================
+   ADMIN PANEL OVERLAY
+   ============================================================ */
+
+  #admin-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 1500;
+    justify-content: center;
+    align-items: center;
+  }
+
+  #admin-overlay.active {
+    display: flex;
+  }
+
+  #admin-container {
+    background: linear-gradient(180deg, #1a1a2e 0%, #0a0a1a 100%);
+    border: 3px solid #f39c12;
+    border-radius: 16px;
+    padding: 20px;
+    width: 750px;
+    max-width: 95vw;
+    max-height: 85vh;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 0 40px rgba(243,156,18,0.3);
+  }
+
+  #admin-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #1a4a8a;
+  }
+
+  #admin-header h2 {
+    margin: 0;
+    color: #f39c12;
+  }
+
+  #admin-close-btn {
+    background: #e74c3c;
+    color: #fff;
+    border: none;
+    padding: 8px 16px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.9em;
+    font-weight: 600;
+  }
+
+  #admin-close-btn:hover {
+    background: #c0392b;
+  }
+
+  #admin-tabs {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+
+  .admin-tab {
+    flex: 1;
+    padding: 10px;
+    background: rgba(0,0,0,0.3);
+    border: 1px solid #1a4a8a;
+    border-radius: 8px;
+    color: #888;
+    cursor: pointer;
+    font-size: 0.9em;
+    font-weight: 600;
+    text-align: center;
+    transition: all 0.2s;
+  }
+
+  .admin-tab:hover {
+    border-color: #f39c12;
+    color: #fff;
+  }
+
+  .admin-tab.active {
+    background: rgba(243,156,18,0.2);
+    border-color: #f39c12;
+    color: #f39c12;
+  }
+
+  #admin-content {
+    flex: 1;
+    overflow-y: auto;
+    padding-right: 8px;
+  }
+
+  #admin-content h3 {
+    color: #f39c12;
+    margin-top: 0;
+  }
+
+  #admin-content h4 {
+    color: #3498db;
+  }
+
+  .admin-card {
+    transition: border-color 0.2s;
+  }
+
+  .admin-card:hover {
+    border-color: #f39c12 !important;
+  }

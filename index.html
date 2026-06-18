@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Congress Simulator - U.S. House of Representatives</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<!-- ===== SETUP SCREEN ===== -->
+<div id="setup-screen">
+  <div id="setup-panel">
+    <h1>🏛️ Congress Simulator</h1>
+    <p class="subtitle">Shape the future of the nation from the U.S. House of Representatives</p>
+
+    <div class="form-group">
+      <label>Your Name</label>
+      <input type="text" id="player-name" placeholder="Enter your name" value="Representative Smith" maxlength="30">
+    </div>
+
+    <div class="form-group">
+      <label>State (Optional Flavor)</label>
+      <select id="player-state">
+        <option value="">-- Random --</option>
+        <option value="Alabama">Alabama</option>
+        <option value="California">California</option>
+        <option value="Texas">Texas</option>
+        <option value="New York">New York</option>
+        <option value="Florida">Florida</option>
+        <option value="Illinois">Illinois</option>
+        <option value="Pennsylvania">Pennsylvania</option>
+        <option value="Ohio">Ohio</option>
+        <option value="Michigan">Michigan</option>
+        <option value="Georgia">Georgia</option>
+        <option value="North Carolina">North Carolina</option>
+        <option value="Arizona">Arizona</option>
+        <option value="Virginia">Virginia</option>
+        <option value="Washington">Washington</option>
+        <option value="Massachusetts">Massachusetts</option>
+        <option value="Tennessee">Tennessee</option>
+        <option value="Indiana">Indiana</option>
+        <option value="Missouri">Missouri</option>
+        <option value="Colorado">Colorado</option>
+        <option value="Oregon">Oregon</option>
+      </select>
+    </div>
+
+    <div class="form-group">
+      <label>Political Party</label>
+      <div class="party-selection">
+        <div class="party-btn democrat" data-party="Democrat">
+          🔵 Democrat
+        </div>
+        <div class="party-btn republican" data-party="Republican">
+          🔴 Republican
+        </div>
+        <div class="party-btn independent" data-party="Independent">
+          🟡 Independent
+        </div>
+      </div>
+    </div>
+
+    <div class="form-group" style="display:flex; align-items:center; gap:8px;">
+      <input type="checkbox" id="start-as-speaker">
+      <label for="start-as-speaker" style="margin:0; cursor:pointer; color:#f39c12; font-size:0.9em;">⚡ Start as Speaker (Testing)</label>
+    </div>
+
+    <button id="start-btn">Take Your Seat in Congress</button>
+  </div>
+</div>
+
+<!-- ===== GAME SCREEN ===== -->
+<div id="game-screen">
+  <!-- Top Bar -->
+  <div id="top-bar">
+    <div id="player-info">
+      <div id="player-avatar"></div>
+      <div id="player-details">
+        <h2 id="player-name-display"></h2>
+        <div class="player-rank" id="player-rank-display"></div>
+        <div class="player-party" id="player-party-display"></div>
+      </div>
+    </div>
+
+    <div id="stats-bar">
+      <div class="stat-row">
+        <span class="stat-label">Influence</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill influence" id="influence-bar"></div></div>
+        <span class="stat-value" id="influence-val">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Reputation</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill reputation" id="reputation-bar"></div></div>
+        <span class="stat-value" id="reputation-val">0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Approval</span>
+        <div class="stat-bar-bg"><div class="stat-bar-fill approval" id="approval-bar"></div></div>
+        <span class="stat-value" id="approval-val">50</span>
+      </div>
+    </div>
+
+    <div id="turn-display">
+      <div class="turn-label">TURN</div>
+      <div class="turn-number" id="turn-number">1</div>
+    </div>
+
+    <button id="next-turn-btn">End Turn ▶</button>
+  </div>
+
+  <!-- Main Content -->
+  <div id="main-content">
+    <!-- Left: Game Log -->
+    <div id="game-log"></div>
+
+    <!-- Right: Actions -->
+    <div id="actions-panel">
+      <h3>⚡ Actions</h3>
+
+      <div class="action-section">
+        <h4>Legislation</h4>
+        <button class="action-btn" id="btn-introduce-bill">
+          <span class="btn-title">📜 Introduce Bill</span>
+          <span class="btn-desc">Propose new legislation</span>
+        </button>
+        <button class="action-btn" id="btn-call-vote" disabled>
+          <span class="btn-title">🗳️ Call for Vote</span>
+          <span class="btn-desc">Put introduced bill to vote</span>
+        </button>
+      </div>
+
+      <div class="action-section">
+        <h4>Persuasion</h4>
+        <button class="action-btn" id="btn-lobby">
+          <span class="btn-title">🤝 Lobby Members</span>
+          <span class="btn-desc">Persuade fellow representatives</span>
+        </button>
+        <button class="action-btn" id="btn-speech-chamber">
+          <span class="btn-title">🎤 Address Colleagues</span>
+          <span class="btn-desc">Speak on the chamber floor</span>
+        </button>
+        <button class="action-btn" id="btn-media">
+          <span class="btn-title">📺 Media Appearance</span>
+          <span class="btn-desc">TV, rally, or press conference</span>
+        </button>
+        <button class="action-btn" id="btn-trade-favor">
+          <span class="btn-title">🤝 Trade Favor</span>
+          <span class="btn-desc">Build political capital</span>
+        </button>
+      </div>
+
+      <div class="action-section">
+        <h4>Strategy</h4>
+        <button class="action-btn" id="btn-view-congress">
+          <span class="btn-title">👥 View Congress</span>
+          <span class="btn-desc">See member profiles</span>
+        </button>
+        <button class="action-btn" id="btn-view-stats">
+          <span class="btn-title">📊 View Statistics</span>
+          <span class="btn-desc">Your career statistics</span>
+        </button>
+      </div>
+
+      <div class="action-section">
+        <h4>Leadership</h4>
+        <button class="action-btn" id="btn-admin-panel" style="display:none; border:1px solid #f39c12;">
+          <span class="btn-title">🏛️ Speaker Admin</span>
+          <span class="btn-desc">Committees, leadership & bill routing</span>
+        </button>
+        <button class="action-btn" id="btn-committees">
+          <span class="btn-title">🏛️ Committees</span>
+          <span class="btn-desc">Manage committees and bills</span>
+        </button>
+        <button class="action-btn" id="btn-coalition">
+          <span class="btn-title">🤝 Coalition Members</span>
+          <span class="btn-desc">View your allied members</span>
+        </button>
+        <button class="action-btn" id="btn-speaker-race">
+          <span class="btn-title">🗳️ Speaker Race</span>
+          <span class="btn-desc">View speaker election info</span>
+        </button>
+        <button class="action-btn" id="btn-no-confidence">
+          <span class="btn-title">⚡ No Confidence</span>
+          <span class="btn-desc">Challenge the current Speaker</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Bar -->
+  <div id="bottom-bar">
+    <h3>📋 Active Bills</h3>
+    <div id="bill-trackers">
+      <div style="color: #666; font-size: 0.85em;">No active bills. Introduce one to get started!</div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL ===== -->
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal-content"></div>
+</div>
+
+<!-- ===== COMMITTEE MODAL ===== -->
+<div class="modal-overlay" id="committee-modal-overlay">
+  <div class="modal" id="committee-modal-content"></div>
+</div>
+
+<!-- ===== COALITION MODAL ===== -->
+<div class="modal-overlay" id="coalition-modal-overlay">
+  <div class="modal" id="coalition-modal-content"></div>
+</div>
+
+<!-- ===== CHAMBER VOTE OVERLAY ===== -->
+<div id="chamber-overlay">
+  <div id="chamber-container">
+    <div id="chamber-header">
+      <h2>🏛️ The House Chamber</h2>
+      <div id="chamber-bill-name"></div>
+    </div>
+    <div id="chamber-visual">
+      <div id="chamber-podium">
+        <div class="podium-icon">🎤</div>
+        <div class="podium-label">Speaker's Rostrum</div>
+      </div>
+      <div id="chamber-seats"></div>
+      <div id="chamber-aisle"></div>
+    </div>
+    <div id="chamber-tally">
+      <div class="tally-item tally-yea"><span class="tally-label">YEA</span><span class="tally-count" id="tally-yea-count">0</span></div>
+      <div class="tally-item tally-nay"><span class="tally-label">NAY</span><span class="tally-count" id="tally-nay-count">0</span></div>
+      <div class="tally-item tally-abstain"><span class="tally-label">ABSTAIN</span><span class="tally-count" id="tally-abstain-count">0</span></div>
+      <div class="tally-item tally-total"><span class="tally-label">TOTAL</span><span class="tally-count" id="tally-total-count">0</span></div>
+    </div>
+    <div id="chamber-result" class="hidden">
+      <div id="chamber-result-icon"></div>
+      <div id="chamber-result-text"></div>
+      <div id="chamber-result-detail"></div>
+    </div>
+    <div id="chamber-controls">
+      <button id="chamber-skip-btn">⏩ Skip Animation</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== ADMIN PANEL OVERLAY ===== -->
+<div id="admin-overlay">
+  <div id="admin-container">
+    <div id="admin-header">
+      <h2>🏛️ Speaker's Admin Panel</h2>
+      <button id="admin-close-btn">✕ Close</button>
+    </div>
+    <div id="admin-tabs">
+      <button class="admin-tab active" data-tab="committees">🏛️ Committees</button>
+      <button class="admin-tab" data-tab="leadership">👑 Leadership</button>
+      <button class="admin-tab" data-tab="bills">📜 Bill Routing</button>
+    </div>
+    <div id="admin-content"></div>
+  </div>
+</div>
+
+<!-- ===== WIN SCREEN ===== -->
+<div id="win-screen">
+  <h1>🏆 Speaker of the House!</h1>
+  <p id="win-text">You have risen through the ranks and achieved the ultimate power in the House of Representatives!</p>
+  <button id="restart-btn">Play Again</button>
+</div>
+
+<!-- Single module entry point — replaces game.js + committees.js -->
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
