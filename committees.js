@@ -151,11 +151,6 @@ function getMemberByName(name) {
 // ============================================================
 
 function openCommitteeBoard() {
-  if (GameState.actionsLeft <= 0) {
-    addLog('failure', 'No Actions Left', 'You need at least 1 action point.');
-    return;
-  }
-  GameState.actionsLeft--;
   renderCommitteeBoard();
 }
 
@@ -227,7 +222,7 @@ function renderCommitteeBoard() {
     </div>`;
   }
 
-  html += '<button class="modal-close" onclick="closeModal(); GameState.actionsLeft++;">Close</button>';
+  html += '<button class="modal-close" onclick="closeModal();">Close</button>';
   showCommitteeModal(html);
 }
 

@@ -96,10 +96,7 @@ export function getCommitteeRelevance(member, comDef) {
 function seedCommittees(gameState) {
   COMMITTEE_DEFS.forEach(def => {
     const cm = gameState.committees[def.id];
-    const candidates = [...gameState.congress].filter(m => {
-      const alreadyOn = Object.values(gameState.committees).some(c => c.members.includes(m.name));
-      return !alreadyOn;
-    });
+    const candidates = [...gameState.congress];
 
     candidates.sort((a, b) => getCommitteeRelevance(b, def) - getCommitteeRelevance(a, def));
 
@@ -676,7 +673,8 @@ export function processCommitteeMarkup(gameState) {
       const bill = gameState.bills.find(b => b.id === billId);
       if (!bill || bill.status === 'passed' || bill.status === 'failed') return;
 
-      const result = runCommitteeVote(cm, bill, gameState.player, gameState.congress, gameState.alliances);
+      const result = runCommitteeVote(cm, bill, gameState.player, gameState.congress, gameState.alliances, gameState);
+      delete gameState.playerCommitteeVotes[billId];
       if (result === 'pass') {
         bill.status = 'lobbying';
       } else if (result === 'amend') {
@@ -708,7 +706,8 @@ export function requestCommitteeVote(billId, gameState) {
   });
   if (!targetCm) return { success: false, message: 'Bill is not pending in any committee.' };
 
-  const result = runCommitteeVote(targetCm, bill, gameState.player, gameState.congress, gameState.alliances);
+  const result = runCommitteeVote(targetCm, bill, gameState.player, gameState.congress, gameState.alliances, gameState);
+  delete gameState.playerCommitteeVotes[billId];
 
   if (result === 'pass') {
     bill.status = 'lobbying';

@@ -7,7 +7,7 @@
 
 import { RANKS, TOPIC_CATEGORIES } from './gameState.js';
 import { BILL_TEMPLATES, AMENDMENTS } from './billData.js';
-import { calculateSupport, getAmendmentBonuses, runFloorVote, recalcBillDifficulty, recalcBillProvisionDifficulty } from './votes.js';
+import { calculateSupport, getAmendmentBonuses, runFloorVote, recalcBillDifficulty, recalcBillProvisionDifficulty, estimateBillSupportBreakdown } from './votes.js';
 import { COMMITTEE_DEFS, requestCommitteeJoin, challengeChair, requestCommitteeVote, findCommitteeForBill, estimateMemberCommitteeSupport, getMemberStanceLabel, negotiateWithCommitteeMember, modifyBillProvision, addAmendmentToBill, generateMemberDemands, calcFloorVoteApproach, getMemberCommitteeStance } from './committees.js';
 import { ALLIANCE_OFFER_WEIGHTS, countSharedCommittees, processAllianceOffer, removeAlliance } from './alliances.js';
 import { countSpeakerVotes, checkRank, declareSpeakerCandidacy } from './speakership.js';
@@ -186,14 +186,18 @@ function renderBillTrackers(gameState) {
     const categoryEmoji = getCategoryEmoji(bill.category);
     const provisionCount = bill.provisions ? bill.provisions.length : 0;
     const amendCount = bill.amendments ? bill.amendments.length : 0;
+    const cm = findCommitteeForBill(bill.id, gameState);
+    const cmName = cm ? `${cm.icon} ${cm.name}` : 'Unassigned';
+    const breakdown = estimateBillSupportBreakdown(bill, gameState.player, gameState.congress, gameState.alliances);
 
     return `
       <div class="bill-card">
         <div class="bill-name">${categoryEmoji} ${bill.name}</div>
         <div class="bill-status ${bill.status}">${bill.status.toUpperCase()}</div>
         <div class="bill-stats">Support: ${supportPct}% | Est. ${gameState.congress.length - Math.floor(supportPct * gameState.congress.length / 100)} votes needed</div>
+        <div class="bill-stats">Yea: ${breakdown.yea} | Nay: ${breakdown.nay} | Undecided: ${breakdown.undecided}</div>
         ${provisionCount > 0 ? `<div class="bill-provisions">📋 ${provisionCount} provision(s)${amendCount > 0 ? ` | 📝 ${amendCount} amendment(s)` : ''}</div>` : ''}
-        <div class="bill-category">${bill.category} | Difficulty: ${Math.round(bill.difficulty * 100)}%</div>
+        <div class="bill-category">${bill.category} | ${cmName} | Difficulty: ${Math.round(bill.difficulty * 100)}%</div>
         <div class="bill-progress"><div class="bill-progress-fill" style="width:${supportPct}%"></div></div>
       </div>
     `;
@@ -800,7 +804,29 @@ export function openNegotiationModal(billId, gameState) {
 
   cm.members.forEach(name => {
     const member = getMemberByName(name, gameState);
-    if (!member || name === gameState.player.name) return;
+    if (!member) return;
+
+    if (name === gameState.player.name) {
+      const pVote = gameState.playerCommitteeVotes[bill.id];
+      const voteLabel = pVote === 'yea' ? '<span style="color:#2ecc71; font-weight:600;">✅ Voting Yea</span>'
+        : pVote === 'nay' ? '<span style="color:#e74c3c; font-weight:600;">❌ Voting Nay</span>'
+        : '<span style="color:#888; font-weight:600;">⬜ Vote Not Set</span>';
+      html += `<div class="member-card" style="display:flex; justify-content:space-between; align-items:center; padding:10px; border-left:3px solid #e94560;">
+        <div style="flex:1;">
+          <span style="font-weight:600; color:#e94560;">${gameState.player.name} (You)</span>
+          <span class="member-party-tag ${gameState.player.party.toLowerCase()}">${gameState.player.party}</span>
+          <div style="font-size:0.78em; color:#888; margin-top:2px;">Infl: ${gameState.player.influence}</div>
+        </div>
+        <div style="text-align:right; min-width:120px;">
+          ${voteLabel}
+          <div style="margin-top:4px; display:flex; gap:4px; justify-content:flex-end;">
+            <button class="lobby-btn" onclick="setNegotiationPlayerVote(${billId}, 'yea')" style="padding:4px 8px; font-size:0.75em;${pVote === 'yea' ? ' background:#2ecc71; color:#fff;' : ''}">✅ Yea</button>
+            <button class="lobby-btn" onclick="setNegotiationPlayerVote(${billId}, 'nay')" style="padding:4px 8px; font-size:0.75em;${pVote === 'nay' ? ' background:#e74c3c; color:#fff;' : ''}">❌ Nay</button>
+          </div>
+        </div>
+      </div>`;
+      return;
+    }
 
     const supportChance = estimateMemberCommitteeSupport(member, bill, gameState.player, gameState.alliances);
     const stance = getMemberStanceLabel(supportChance);
@@ -924,6 +950,17 @@ window.applyProvisionFundingFromUI = function(billId, provIdx) {
   openNegotiationModal(billId, gameState);
 };
 
+/** Set player's vote from the negotiation modal */
+window.setNegotiationPlayerVote = function(billId, vote) {
+  const gameState = window.__gameState;
+  if (gameState.playerCommitteeVotes[billId] === vote) {
+    delete gameState.playerCommitteeVotes[billId];
+  } else {
+    gameState.playerCommitteeVotes[billId] = vote;
+  }
+  openNegotiationModal(billId, gameState);
+};
+
 /** Add an amendment from the negotiation modal */
 window.addAmendmentFromUI = function(billId) {
   const gameState = window.__gameState;
@@ -946,12 +983,6 @@ window.addAmendmentFromUI = function(billId) {
 
 /** Open the committee board */
 export function openCommitteeBoard(gameState) {
-  if (gameState.actionsLeft <= 0) {
-    addLog('failure', 'No Actions Left', 'You need at least 1 action point.', gameState);
-    updateUI(gameState);
-    return;
-  }
-  gameState.actionsLeft--;
   renderCommitteeBoard(gameState);
 }
 
@@ -1016,7 +1047,7 @@ function renderCommitteeBoard(gameState) {
     </div>`;
   }
 
-  html += '<button class="modal-close" onclick="closeModal(); window.__gameState.actionsLeft++;">Close</button>';
+  html += '<button class="modal-close" onclick="closeModal();">Close</button>';
   showCommitteeModal(html);
 }
 
@@ -1050,9 +1081,24 @@ window.openCommitteeDetailFromUI = function(comId) {
     const tags = [];
     if (isPlayer) tags.push('<span style="color:#e94560; font-weight:600;">YOU</span>');
     if (isMemberChair) tags.push('<span style="color:#f39c12;">⭐ Chair</span>');
-    html += `<div style="display:flex; justify-content:space-between; padding:6px 8px; background:rgba(0,0,0,0.2); border-radius:4px; margin-bottom:4px;">
-      <span>${name} ${partyTag}</span>
-      <span style="color:#888;">Infl: ${m.influence} ${tags.join(' ')}</span>
+
+    let stanceHtml = '';
+    if (!isPlayer && cm.pendingBills.length > 0) {
+      const firstBill = gameState.bills.find(b => b.id === cm.pendingBills[0]);
+      if (firstBill) {
+        const chance = estimateMemberCommitteeSupport(m, firstBill, gameState.player, gameState.alliances);
+        if (chance >= 0.55) stanceHtml = '<span style="color:#2ecc71; font-size:0.78em;">✅ For</span>';
+        else if (chance <= 0.40) stanceHtml = '<span style="color:#e74c3c; font-size:0.78em;">❌ Against</span>';
+        else stanceHtml = '<span style="color:#f39c12; font-size:0.78em;">🤷 Undecided</span>';
+      }
+    }
+
+    html += `<div style="display:flex; justify-content:space-between; align-items:center; padding:6px 8px; background:rgba(0,0,0,0.2); border-radius:4px; margin-bottom:4px;">
+      <span>${name} ${partyTag} ${stanceHtml}</span>
+      <span style="color:#888; display:flex; align-items:center; gap:6px;">
+        Infl: ${m.influence} ${tags.join(' ')}
+        ${!isPlayer && cm.pendingBills.length > 0 ? `<button class="bill-modify-btn" onclick="closeCommitteeModal(); openMemberInteractionModal('${name}', { type: 'committee', billId: ${cm.pendingBills[0]} })">💬 Chat</button>` : ''}
+      </span>
     </div>`;
   });
 
@@ -1062,12 +1108,36 @@ window.openCommitteeDetailFromUI = function(comId) {
     cm.pendingBills.forEach(billId => {
       const bill = gameState.bills.find(b => b.id === billId);
       if (!bill) return;
+      let committeeYea = 0, committeeNay = 0, committeeUndecided = 0;
+      cm.members.forEach(name => {
+        const m = getMemberByName(name, gameState);
+        if (!m) return;
+        if (name === gameState.player.name) {
+          const pVote = gameState.playerCommitteeVotes[bill.id];
+          if (pVote === 'yea') committeeYea++;
+          else if (pVote === 'nay') committeeNay++;
+          else committeeUndecided++;
+          return;
+        }
+        const chance = estimateMemberCommitteeSupport(m, bill, gameState.player, gameState.alliances);
+        if (chance >= 0.55) committeeYea++;
+        else if (chance <= 0.40) committeeNay++;
+        else committeeUndecided++;
+      });
+      const pVote = gameState.playerCommitteeVotes[bill.id];
+      const pVoteHtml = pVote === 'yea' ? '<span style="color:#2ecc71">✅ Yea</span>'
+        : pVote === 'nay' ? '<span style="color:#e74c3c">❌ Nay</span>'
+        : '<span style="color:#888">⬜ Not Set</span>';
+
       html += `<div style="padding:6px 8px; background:rgba(0,0,0,0.15); border-radius:4px; margin-bottom:4px;">
         <div style="display:flex; justify-content:space-between; align-items:center;">
           <span>${bill.name}</span>
-          <div>
-            <button class="bill-modify-btn" onclick="closeCommitteeModal(); openNegotiationModal(${bill.id})">🤝 Negotiate</button>
-            <button class="bill-modify-btn" onclick="requestCommitteeVoteFromUI(${bill.id})">🗳️ Vote</button>
+          <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap;">
+            <span style="color:#888; font-size:0.78em;">Your vote: ${pVoteHtml}</span>
+            <button class="bill-modify-btn" onclick="setPlayerCommitteeVote(${bill.id}, 'yea')" style="font-size:0.75em;${pVote === 'yea' ? ' background:#2ecc71; color:#fff;' : ''}">✅ Yea</button>
+            <button class="bill-modify-btn" onclick="setPlayerCommitteeVote(${bill.id}, 'nay')" style="font-size:0.75em;${pVote === 'nay' ? ' background:#e74c3c; color:#fff;' : ''}">❌ Nay</button>
+            <span style="color:#888; font-size:0.78em;">| Yea: ${committeeYea} | Nay: ${committeeNay} | Undecided: ${committeeUndecided}</span>
+            <button class="bill-modify-btn" onclick="requestCommitteeVoteFromUI(${bill.id})">🗳️ Call Vote</button>
           </div>
         </div>
       </div>`;
@@ -1128,6 +1198,18 @@ window.challengeChairFromUI = function(comId) {
   }
   updateUI(gameState);
   openCommitteeDetailFromUI(comId);
+};
+
+/** Set the player's committee vote on a pending bill */
+window.setPlayerCommitteeVote = function(billId, vote) {
+  const gameState = window.__gameState;
+  if (gameState.playerCommitteeVotes[billId] === vote) {
+    delete gameState.playerCommitteeVotes[billId];
+  } else {
+    gameState.playerCommitteeVotes[billId] = vote;
+  }
+  const cm = findCommitteeForBill(billId, gameState);
+  if (cm) openCommitteeDetailFromUI(cm.id);
 };
 
 /** Request a committee vote from UI */

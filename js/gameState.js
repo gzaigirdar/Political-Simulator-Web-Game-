@@ -115,6 +115,9 @@ export function createGameState(playerConfig) {
     speakerDeals: [],
 
     // --- Bill creation wizard (temp state) ---
-    pendingBillSelection: null
+    pendingBillSelection: null,
+
+    // --- Player committee votes ---
+    playerCommitteeVotes: {}  // { billId: 'yea' | 'nay' }
   };
 }

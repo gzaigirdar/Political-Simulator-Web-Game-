@@ -164,6 +164,76 @@ export function calculateSupport(bill, player, congress, alliances) {
 }
 
 /**
+ * Estimate yea/nay/undecided counts for a bill (no randomness).
+ * Uses the same per-member logic as calculateSupport but categorizes by chance thresholds.
+ */
+export function estimateBillSupportBreakdown(bill, player, congress, alliances) {
+  let yea = 0, nay = 0, undecided = 0;
+  const amendmentBonuses = getAmendmentBonuses(bill);
+
+  congress.forEach(member => {
+    let chance = 0.5;
+
+    if (member.party === player.party) {
+      chance += 0.3;
+    } else {
+      chance -= 0.2;
+    }
+
+    let ideologyBonus = 0;
+    if (member.ideology < 40) {
+      ideologyBonus = amendmentBonuses.left || 0;
+    } else if (member.ideology > 60) {
+      ideologyBonus = amendmentBonuses.right || 0;
+    } else {
+      ideologyBonus = (amendmentBonuses.center || 0) +
+        ((amendmentBonuses.left || 0) + (amendmentBonuses.right || 0)) * 0.3;
+    }
+    chance += ideologyBonus;
+
+    const ideologyDiff = Math.abs(member.ideology - player.ideology);
+    chance -= (ideologyDiff / 100) * 0.4;
+
+    if (member.personality.type === 'Loyal Party Member' && member.party === player.party) {
+      chance += 0.2;
+    }
+    if (member.personality.type === 'Corrupt' && member.favorWithPlayer > 30) {
+      chance += 0.25;
+    }
+    if (member.personality.type === 'Principled') {
+      chance += (1 - bill.difficulty) * 0.1;
+    }
+    if (member.personality.type === 'Swing Voter') {
+      chance += (member.favorWithPlayer / 100) * 0.2;
+    }
+    if (member.personality.type === 'Ambitious') {
+      chance += (player.influence / 200) * 0.15;
+    }
+
+    if (alliances[member.name] && alliances[member.name].loyal) {
+      chance += 0.25;
+    }
+
+    chance += (member.favorWithPlayer || 0) / 200;
+    chance -= bill.difficulty * 0.15;
+
+    if (member.lobbied && member.lobbyResult === 'support' && member.lobbiedBillId === bill.id) {
+      chance += 0.3;
+    } else if (member.lobbied && member.lobbyResult === 'oppose' && member.lobbiedBillId === bill.id) {
+      chance -= 0.3;
+    }
+
+    chance = clamp(chance, 0.05, 0.95);
+
+    if (chance >= 0.55) yea++;
+    else if (chance <= 0.40) nay++;
+    else undecided++;
+  });
+
+  return { yea, nay, undecided };
+}
+
+/**
  * Run a floor vote — count support across the full congress.
  */
 export function runFloorVote(bill, player, congress, alliances) {
@@ -188,14 +258,33 @@ export function runFloorVote(bill, player, congress, alliances) {
  * @param {object} player - The player object
  * @param {Array} congress - Full congress array
  * @param {object} alliances - GameState.alliances
+ * @param {object} gameState - GameState (for player committee votes)
  * @returns {string} 'pass' | 'amend' | 'kill'
  */
-export function runCommitteeVote(cm, bill, player, congress, alliances) {
+export function runCommitteeVote(cm, bill, player, congress, alliances, gameState) {
   const members = cm.members;
   let yesVotes = 0;
   let noVotes = 0;
 
   members.forEach(name => {
+    // Player vote handling
+    if (name === player.name) {
+      const storedVote = gameState && gameState.playerCommitteeVotes && gameState.playerCommitteeVotes[bill.id];
+      if (storedVote === 'yea') { yesVotes++; return; }
+      if (storedVote === 'nay') { noVotes++; return; }
+      // No explicit vote — calculate based on ideology
+      let playerChance = 0.5;
+      const billLeft = bill.left || 0;
+      if (billLeft > 0.3 && player.ideology < 40) playerChance += 0.25;
+      else if (billLeft < -0.3 && player.ideology > 60) playerChance += 0.25;
+      else if (Math.abs(billLeft) <= 0.3) playerChance += 0.1;
+
+      playerChance = clamp(playerChance, 0.1, 0.9);
+      if (Math.random() < playerChance) yesVotes++;
+      else noVotes++;
+      return;
+    }
+
     const m = congress.find(mem => mem.name === name);
     if (!m) return;
     let chance = 0.5;
