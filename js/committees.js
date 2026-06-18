@@ -666,29 +666,54 @@ export function addAmendmentToBill(billId, amendIdx, gameState) {
  * Pending bills go through a markup vote — they can pass, be amended,
  * or be killed (blocked for 3 turns).
  */
-export function processCommitteeMarkup(gameState) {
+export function processCommitteeMarkup(gameState, addLog) {
   Object.values(gameState.committees).forEach(cm => {
     const stillPending = [];
     cm.pendingBills.forEach(billId => {
       const bill = gameState.bills.find(b => b.id === billId);
-      if (!bill || bill.status === 'passed' || bill.status === 'failed') return;
+      if (!bill || bill.status === 'passed' || bill.status === 'failed' || bill.status === 'killed' || bill.status === 'withdrawn') return;
 
       const result = runCommitteeVote(cm, bill, gameState.player, gameState.congress, gameState.alliances, gameState);
       delete gameState.playerCommitteeVotes[billId];
       if (result === 'pass') {
         bill.status = 'lobbying';
+        if (addLog) addLog('success', '✅ Committee Passes',
+          `The ${cm.name} committee voted to advance ${bill.name} to the floor.`, gameState);
       } else if (result === 'amend') {
         bill.difficulty = clamp(bill.difficulty + 0.05, 0.1, 1.0);
         bill.status = 'lobbying';
+        if (addLog) addLog('event', '🔧 Committee Amends',
+          `The ${cm.name} committee amended ${bill.name}, increasing difficulty slightly.`, gameState);
       } else {
-        cm.killedBills.push({ billId, turnKilled: gameState.turn });
-        stillPending.push(billId);
+        bill.committeeStrikes = (bill.committeeStrikes || 0) + 1;
+        if (bill.committeeStrikes >= 2) {
+          bill.status = 'killed';
+          if (addLog) addLog('failure', '💀 Bill Killed',
+            `${bill.name} failed markup again in ${cm.name} and has been permanently killed.`, gameState);
+        } else {
+          cm.killedBills.push({ billId, turnKilled: gameState.turn });
+          bill.status = 'blocked';
+          if (addLog) addLog('failure', '🚫 Bill Blocked',
+            `${bill.name} failed markup in ${cm.name}. Blocked for 3 turns.`, gameState);
+        }
       }
     });
     cm.pendingBills = stillPending;
 
-    // Clean up expired killed bills (unblock after 3 turns)
+    // Clean up expired killed bills — expired ones re-enter pending
+    const expired = cm.killedBills.filter(kb => (gameState.turn - kb.turnKilled) >= 3);
     cm.killedBills = cm.killedBills.filter(kb => (gameState.turn - kb.turnKilled) < 3);
+    expired.forEach(kb => {
+      const bill = gameState.bills.find(b => b.id === kb.billId);
+      if (bill && bill.status === 'blocked' && bill.committeeStrikes === 1) {
+        bill.status = 'committee';
+        if (!cm.pendingBills.includes(bill.id)) {
+          cm.pendingBills.push(bill.id);
+        }
+        if (addLog) addLog('event', 'Bill Unblocked',
+          `${bill.name} is no longer blocked and returns to ${cm.name} for markup.`, gameState);
+      }
+    });
   });
 }
 
@@ -719,8 +744,36 @@ export function requestCommitteeVote(billId, gameState) {
     targetCm.pendingBills = targetCm.pendingBills.filter(id => id !== billId);
     return { success: true, message: `The ${targetCm.name} committee amended your bill. Difficulty slightly increased.` };
   } else {
-    targetCm.killedBills.push({ billId, turnKilled: gameState.turn });
+    bill.committeeStrikes = (bill.committeeStrikes || 0) + 1;
     targetCm.pendingBills = targetCm.pendingBills.filter(id => id !== billId);
-    return { success: false, message: `The ${targetCm.name} committee voted down your bill. Blocked for 3 turns.` };
+    if (bill.committeeStrikes >= 2) {
+      bill.status = 'killed';
+      return { success: false, message: `The ${targetCm.name} committee voted down ${bill.name} again. The bill has been permanently killed.` };
+    } else {
+      targetCm.killedBills.push({ billId, turnKilled: gameState.turn });
+      bill.status = 'blocked';
+      return { success: false, message: `The ${targetCm.name} committee voted down your bill. Blocked for 3 turns. (1 more strike = permanent kill)` };
+    }
   }
+}
+
+/**
+ * Withdraw a bill from committee or floor consideration.
+ * Removes it from any committee's pending/killed lists and marks it as withdrawn.
+ */
+export function withdrawBill(billId, gameState) {
+  const bill = gameState.bills.find(b => b.id === billId);
+  if (!bill) return { success: false, message: 'Bill not found.' };
+  if (bill.status === 'passed' || bill.status === 'failed' || bill.status === 'killed' || bill.status === 'withdrawn') {
+    return { success: false, message: 'This bill cannot be withdrawn.' };
+  }
+
+  bill.status = 'withdrawn';
+  Object.values(gameState.committees).forEach(cm => {
+    cm.pendingBills = cm.pendingBills.filter(id => id !== billId);
+    cm.killedBills = cm.killedBills.filter(kb => kb.billId !== billId);
+  });
+  gameState.player.reputation = Math.max(0, gameState.player.reputation - 3);
+
+  return { success: true, message: `"${bill.name}" has been withdrawn. Reputation -3.` };
 }

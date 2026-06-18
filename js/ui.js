@@ -8,7 +8,7 @@
 import { RANKS, TOPIC_CATEGORIES } from './gameState.js';
 import { BILL_TEMPLATES, AMENDMENTS } from './billData.js';
 import { calculateSupport, getAmendmentBonuses, runFloorVote, recalcBillDifficulty, recalcBillProvisionDifficulty, estimateBillSupportBreakdown } from './votes.js';
-import { COMMITTEE_DEFS, requestCommitteeJoin, challengeChair, requestCommitteeVote, findCommitteeForBill, estimateMemberCommitteeSupport, getMemberStanceLabel, negotiateWithCommitteeMember, modifyBillProvision, addAmendmentToBill, generateMemberDemands, calcFloorVoteApproach, getMemberCommitteeStance } from './committees.js';
+import { COMMITTEE_DEFS, requestCommitteeJoin, challengeChair, requestCommitteeVote, findCommitteeForBill, estimateMemberCommitteeSupport, getMemberStanceLabel, negotiateWithCommitteeMember, modifyBillProvision, addAmendmentToBill, generateMemberDemands, calcFloorVoteApproach, getMemberCommitteeStance, withdrawBill } from './committees.js';
 import { ALLIANCE_OFFER_WEIGHTS, countSharedCommittees, processAllianceOffer, removeAlliance } from './alliances.js';
 import { countSpeakerVotes, checkRank, declareSpeakerCandidacy } from './speakership.js';
 import { rand, pick, clamp, getPartyColor, getMemberIdeologyLabel, getMemberByName } from './utils.js';
@@ -174,7 +174,9 @@ export function addLog(category, title, description, gameState) {
 /** Render the active bill cards in the bottom bar */
 function renderBillTrackers(gameState) {
   const container = document.getElementById('bill-trackers');
-  const activeBills = gameState.bills.filter(b => b.status !== 'passed' && b.status !== 'failed');
+  const activeBills = gameState.bills.filter(b =>
+    b.status !== 'passed' && b.status !== 'failed' && b.status !== 'killed' && b.status !== 'withdrawn'
+  );
 
   if (activeBills.length === 0) {
     container.innerHTML = '<div style="color: #666; font-size: 0.85em;">No active bills. Introduce one to get started!</div>';
@@ -190,14 +192,47 @@ function renderBillTrackers(gameState) {
     const cmName = cm ? `${cm.icon} ${cm.name}` : 'Unassigned';
     const breakdown = estimateBillSupportBreakdown(bill, gameState.player, gameState.congress, gameState.alliances);
 
+    let statusLabel = '';
+    let statusColor = '';
+
+    // Find committee for blocked bills too (they're in killedBills, not pendingBills)
+    let displayCm = cm;
+    if (!displayCm && (bill.status === 'blocked' || bill.status === 'introduced')) {
+      displayCm = Object.values(gameState.committees).find(c =>
+        c.killedBills.some(kb => kb.billId === bill.id) || c.category === bill.category
+      );
+    }
+    const displayCmName = displayCm ? `${displayCm.icon} ${displayCm.name}` : 'Unassigned';
+
+    if (bill.status === 'introduced' || bill.status === 'committee') {
+      statusLabel = '📋 Pending in Committee';
+      statusColor = '#3498db';
+    } else if (bill.status === 'blocked') {
+      const blockCm = Object.values(gameState.committees).find(c => c.killedBills.some(kb => kb.billId === bill.id));
+      const kb = blockCm ? blockCm.killedBills.find(kb => kb.billId === bill.id) : null;
+      const turnsLeft = kb ? 3 - (gameState.turn - kb.turnKilled) : 0;
+      statusLabel = `🚫 Blocked (${Math.max(0, turnsLeft)} turn${turnsLeft !== 1 ? 's' : ''} remaining)`;
+      statusColor = '#e67e22';
+    } else if (bill.status === 'lobbying') {
+      statusLabel = '📜 On Floor';
+      statusColor = '#2ecc71';
+    } else {
+      statusLabel = bill.status.toUpperCase();
+      statusColor = '#888';
+    }
+
+    const canWithdraw = bill.status !== 'lobbying' && bill.status !== 'passed' && bill.status !== 'failed'
+      && bill.status !== 'killed' && bill.status !== 'withdrawn';
+
     return `
       <div class="bill-card">
         <div class="bill-name">${categoryEmoji} ${bill.name}</div>
-        <div class="bill-status ${bill.status}">${bill.status.toUpperCase()}</div>
+        <div class="bill-status ${bill.status}" style="color:${statusColor}">${statusLabel}</div>
         <div class="bill-stats">Support: ${supportPct}% | Est. ${gameState.congress.length - Math.floor(supportPct * gameState.congress.length / 100)} votes needed</div>
         <div class="bill-stats">Yea: ${breakdown.yea} | Nay: ${breakdown.nay} | Undecided: ${breakdown.undecided}</div>
         ${provisionCount > 0 ? `<div class="bill-provisions">📋 ${provisionCount} provision(s)${amendCount > 0 ? ` | 📝 ${amendCount} amendment(s)` : ''}</div>` : ''}
-        <div class="bill-category">${bill.category} | ${cmName} | Difficulty: ${Math.round(bill.difficulty * 100)}%</div>
+        <div class="bill-category">${bill.category} | ${displayCmName} | Difficulty: ${Math.round(bill.difficulty * 100)}%</div>
+        ${canWithdraw ? `<div style="margin-top:6px;"><button class="bill-modify-btn" onclick="withdrawBillFromUI(${bill.id})" style="color:#e74c3c; font-size:0.78em;">🗑️ Withdraw Bill</button></div>` : ''}
         <div class="bill-progress"><div class="bill-progress-fill" style="width:${supportPct}%"></div></div>
       </div>
     `;
@@ -411,7 +446,8 @@ window.confirmIntroduceBillWithProvisions = function() {
     amendments: selectedAmendments,
     amendmentIds: selectedAmendIds,
     provisions: selectedProvisions,
-    provisionIds: selectedProvisions.map(p => p.id)
+    provisionIds: selectedProvisions.map(p => p.id),
+    committeeStrikes: 0
   };
 
   // Calculate difficulty
@@ -1210,6 +1246,18 @@ window.setPlayerCommitteeVote = function(billId, vote) {
   }
   const cm = findCommitteeForBill(billId, gameState);
   if (cm) openCommitteeDetailFromUI(cm.id);
+};
+
+/** Withdraw a bill from UI */
+window.withdrawBillFromUI = function(billId) {
+  const gameState = window.__gameState;
+  const result = withdrawBill(billId, gameState);
+  if (result.success) {
+    addLog('event', '🗑️ Bill Withdrawn', result.message, gameState);
+  } else {
+    addLog('failure', '❌ Cannot Withdraw', result.message, gameState);
+  }
+  updateUI(gameState);
 };
 
 /** Request a committee vote from UI */

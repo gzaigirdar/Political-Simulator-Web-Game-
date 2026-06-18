@@ -222,7 +222,7 @@ function nextTurn() {
   }
 
   // Turn end processing
-  processCommitteeMarkup(gameState);
+  processCommitteeMarkup(gameState, addLog);
   fulfillAlliancePromises(gameState);
 
   // Check for broken promises
