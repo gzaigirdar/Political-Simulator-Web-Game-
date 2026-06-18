@@ -99,6 +99,12 @@ export function updateUI(gameState) {
   // Turn display
   document.getElementById('turn-number').textContent = gameState.turn;
 
+  // Actions display
+  const actionsEl = document.getElementById('actions-count');
+  if (actionsEl) {
+    actionsEl.textContent = `${gameState.actionsLeft} / ${gameState.maxActions}`;
+  }
+
   // Rank
   const rankName = checkRank(gameState);
   document.getElementById('player-rank-display').textContent = rankName;

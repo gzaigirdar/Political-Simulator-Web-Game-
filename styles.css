@@ -249,6 +249,24 @@
     color: #e94560;
   }
 
+  #actions-display {
+    text-align: center;
+    margin: 0 12px;
+  }
+
+  #actions-display .actions-label {
+    font-size: 0.7em;
+    color: #2ecc71;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  #actions-display .actions-count {
+    font-size: 1.3em;
+    font-weight: 700;
+    color: #2ecc71;
+  }
+
   #next-turn-btn {
     padding: 10px 24px;
     background: #e94560;

@@ -84,8 +84,8 @@ export function createGameState(playerConfig) {
     congress: [],         // Array of NPC member objects
     bills: [],            // Array of bill objects introduced this game
     turn: 1,
-    actionsLeft: 3,
-    maxActions: 3,
+    actionsLeft: 4,
+    maxActions: 4,
     logEntries: [],
     won: false,
 
