@@ -13,7 +13,7 @@ import { ALLIANCE_OFFER_WEIGHTS, countSharedCommittees, processAllianceOffer, re
 import { countSpeakerVotes, checkRank, declareSpeakerCandidacy } from './speakership.js';
 import { rand, pick, clamp, getPartyColor, getMemberIdeologyLabel, getMemberByName } from './utils.js';
 import { HEADLINES } from './events.js';
-import { lobbyMember, tradeFavor } from './lobbying.js';
+import { lobbyMember } from './lobbying.js';
 import { processSpeech, getSpeechFlavorText } from './speeches.js';
 
 // ============================================================
@@ -541,7 +541,6 @@ export function openLobbyModal(gameState) {
       <div class="member-info">${alignmentLabel} | ${member.personality.type} | Favor: ${member.favorWithPlayer}%</div>
       <div class="lobby-actions">
         <button class="lobby-btn" onclick="openMemberInteractionModal('${member.name}')">💬 Talk</button>
-        <button class="lobby-btn" onclick="tradeFavorWithMember(${idx})">🤝 Favor</button>
       </div>
     </div>`;
   });
@@ -579,27 +578,6 @@ window.lobbyForBill = function(memberIdx, target) {
   closeModal();
 };
 
-/** Trade a favor with a member (called from lobby modal) */
-window.tradeFavorWithMember = function(memberIdx) {
-  const gameState = window.__gameState;
-  const member = gameState.congress[memberIdx];
-  if (gameState.actionsLeft <= 0) {
-    addLog('failure', 'No Actions Left', 'You need at least 1 action point.', gameState);
-    updateUI(gameState);
-    return;
-  }
-
-  const result = tradeFavor(member, gameState.player);
-  if (result.success) {
-    addLog('success', '🤝 Favor Traded', result.message, gameState);
-  } else {
-    addLog('failure', '🤝 Favor Failed', result.message, gameState);
-  }
-
-  gameState.actionsLeft--;
-  updateUI(gameState);
-  openLobbyModal(gameState);
-};
 
 // ============================================================
 // SPEECH MODALS
@@ -1483,7 +1461,7 @@ window.openMemberInteractionModal = function(memberName, context) {
     memberName,
     member,
     context,
-    activePath: null, // null = choice screen, 'floor'|'committee'|'alliance' = in a path
+    activePath: null,
     step: 0,
     demands: [],
     demandsAccepted: [],
@@ -1491,7 +1469,9 @@ window.openMemberInteractionModal = function(memberName, context) {
     approachResults: {},
     allianceStep: 0,
     committeeResult: null,
-    allianceResult: null
+    allianceResult: null,
+    chatMessages: [],
+    usedOffers: {}
   };
 
   window.__interactionState = state;
@@ -1517,8 +1497,10 @@ function renderInteractionModal(state) {
     <div style="color:#888; font-size:0.85em;">Influence: ${member.influence} | Favor: ${member.favorWithPlayer}%</div>
   </div>`;
 
+  // Chat history
+  html += renderChatHistory(state);
+
   if (!activePath) {
-    // CHOICE SCREEN — show all 3 options
     html += renderChoiceScreen(state);
   } else if (activePath === 'floor') {
     html += renderFloorVotePath(state);
@@ -1531,6 +1513,34 @@ function renderInteractionModal(state) {
   html += '<button class="modal-close" onclick="closeModal()">Close</button>';
   showModal(html);
 }
+
+function renderChatHistory(state) {
+  const msgs = state.chatMessages || [];
+  if (msgs.length === 0) return '';
+
+  const expanded = state._chatExpanded;
+  const MAX_VISIBLE = 6;
+  const collapsed = !expanded && msgs.length > MAX_VISIBLE;
+  const visible = collapsed ? msgs.slice(msgs.length - MAX_VISIBLE) : msgs;
+
+  let html = '<div class="chat-history">';
+  if (collapsed) {
+    const hidden = msgs.length - MAX_VISIBLE;
+    html += `<div class="chat-older" onclick="expandChat()">⋯ ${hidden} earlier message${hidden > 1 ? 's' : ''}</div>`;
+  }
+  visible.forEach(m => {
+    const cls = m.sender === 'member' ? 'chat-message member' : 'chat-message player';
+    html += `<div class="${cls}">${m.text}</div>`;
+  });
+  html += '</div>';
+  return html;
+}
+
+window.expandChat = function() {
+  const state = window.__interactionState;
+  state._chatExpanded = true;
+  renderInteractionModal(state);
+};
 
 // ============================================================
 // CHOICE SCREEN — all 3 options with availability
@@ -1622,7 +1632,176 @@ window.backToChoiceScreen = function() {
   state.demandsAccepted = [];
   state.demandsRejected = [];
   state.allianceStep = 0;
+  state.chatMessages = [];
+  state.usedOffers = {};
+  state._chatExpanded = false;
+  state.approachResults = {};
+  state.committeeResult = null;
+  state.allianceResult = null;
   renderInteractionModal(state);
+};
+
+// ============================================================
+// CHAT RESPONSE GENERATOR — personality-driven dialogue
+// ============================================================
+
+function generateChatResponse(member, context, success, offerType) {
+  const p = member.personality.type;
+  const lines = RESPONSES[context]?.[offerType]?.[success ? 'success' : 'failure'];
+  if (lines && lines[p]) {
+    return lines[p][Math.floor(Math.random() * lines[p].length)];
+  }
+  if (lines && lines.default) {
+    return lines.default[Math.floor(Math.random() * lines.default.length)];
+  }
+  return success ? '"Alright."' : '"No."';
+}
+
+const RESPONSES = {
+  alliance: {
+    ask: {
+      success: {
+        Principled: ['"Your convictions align with mine. I\'m in."', '"I respect your approach. Count me in."'],
+        Corrupt: ['"I like the sound of that. What\'s the real play?"', '"Fine. This better be worth my while."'],
+        Ambitious: ['"This coalition has potential. I\'m interested."', '"I\'ve been looking for allies. Deal."'],
+        'Loyal Party Member': ['"For the party. Always."', '"If it strengthens our party, I\'m with you."'],
+        'Swing Voter': ['"You\'ve convinced me. Let\'s do this."', '"Alright, I\'ll give this a shot."'],
+        Ideological: ['"Our values align. I\'ll join you."', '"This is the right path. I\'m in."'],
+        default: ['"Alright, you\'ve got me. I\'m in."']
+      },
+      failure: {
+        Principled: ['"I cannot compromise my principles."', '"Not now. Maybe never."'],
+        Corrupt: ['"You\'ll need to sweeten the pot."', '"I\'m not convinced this benefits me enough."'],
+        Ambitious: ['"Not impressed. Try harder."', '"I don\'t see what\'s in this for me."'],
+        'Loyal Party Member': ['"You haven\'t earned my trust yet."', '"The party needs to see more from you first."'],
+        'Swing Voter': ['"I\'m not sure about this yet."', '"Ask me again later."'],
+        Ideological: ['"We clearly disagree on fundamentals."', '"I can\'t support this direction."'],
+        default: ['"No. Not interested."']
+      }
+    },
+    vote: {
+      success: {
+        Principled: ['"A fair exchange. You have my vote."', '"Mutual support — I can agree to that."'],
+        Corrupt: ['"Deal. You vote mine, I vote yours."', '"Quid pro quo. I like it."'],
+        Ambitious: ['"A vote trade? Smart. I accept."', '"Reciprocity works for me."'],
+        'Loyal Party Member': ['"For party unity. I agree."', '"Solidarity. You have my support."'],
+        'Swing Voter': ['"You help me, I help you. Fair."', '"I can work with that."'],
+        Ideological: ['"If it advances our shared goals, yes."', '"A strategic partnership. Agreed."'],
+        default: ['"Alright, a vote swap. Deal."']
+      },
+      failure: {
+        Principled: ['"I vote based on principle, not deals."', '"That\'s not how this should work."'],
+        Corrupt: ['"A vote promise? I need more than that."', '"What else can you offer?"'],
+        Ambitious: ['"I need something more substantial."', '"Vote trades aren\'t enough."'],
+        'Loyal Party Member': ['"Prove yourself first."', '"The party comes before personal deals."'],
+        'Swing Voter': ['"I\'ll decide when the time comes."', '"Not comfortable committing yet."'],
+        Ideological: ['"I won\'t trade my vote like currency."', '"No. I stand by my own judgment."'],
+        default: ['"Not interested in vote trading."']
+      }
+    },
+    seat: {
+      success: {
+        Principled: ['"A committee seat would let me do real work. I accept."', '"A position where I can make a difference? Yes."'],
+        Corrupt: ['"A seat at the table. Now you\'re talking."', '"I like where this is going. Deal."'],
+        Ambitious: ['"A committee seat? That\'s more like it."', '"I\'ve wanted a spot on that committee. Done."'],
+        'Loyal Party Member': ['"For the party\'s strength in committee. I accept."', '"A seat to advance our agenda. Yes."'],
+        'Swing Voter': ['"A committee seat changes things. I\'m in."', '"Alright, that\'s a real offer."'],
+        Ideological: ['"A position to push our values. I agree."', '"A seat to fight for what matters. Deal."'],
+        default: ['"A committee seat? You have a deal."']
+      },
+      failure: {
+        Principled: ['"I don\'t trust you to deliver that seat."', '"Empty promises won\'t work."'],
+        Corrupt: ['"I want it in writing before I commit."', '"Promises are cheap. Show me proof."'],
+        Ambitious: ['"I\'ve been promised seats before. Prove it."', '"Talk is cheap. Get it done first."'],
+        'Loyal Party Member': ['"You\'re not in position to promise that yet."', '"When you\'re Speaker, we\'ll talk."'],
+        'Swing Voter': ['"That\'s a big promise. I\'ll believe it when I see it."', '"I need more certainty."'],
+        Ideological: ['"I won\'t sell my principles for a position."', '"No. Position or not, I vote my conscience."'],
+        default: ['"I don\'t believe you can deliver."']
+      }
+    },
+    chair: {
+      success: {
+        Principled: ['"Chair? I can guide policy from there. Absolutely."', '"Leading a committee is my calling. Deal."'],
+        Corrupt: ['"CHAIR? Oh, you have my full attention. Done."', '"Now THAT is an offer I can\'t refuse."'],
+        Ambitious: ['"Chair?! You just made this very interesting."', '"I\'ve dreamed of that chair. You have my loyalty."'],
+        'Loyal Party Member': ['"As chair I can serve the party best. I accept."', '"A chair to lead our agenda. Yes."'],
+        'Swing Voter': ['"Chair? That\'s... wow. You have my vote."', '"I didn\'t expect that offer. I\'m in."'],
+        Ideological: ['"A chair to drive real change. I\'m with you."', '"Leading from the front. I accept."'],
+        default: ['"Chair? Deal. Absolute deal."']
+      },
+      failure: {
+        Principled: ['"Even a chair can\'t buy my principles."', '"I won\'t be swayed by titles."'],
+        Corrupt: ['"I\'ll believe it when I\'m sitting in it."', '"Too good to be true. Prove it."'],
+        Ambitious: ['"That\'s a huge promise you can\'t keep."', '"Everyone promises chairs. No one delivers."'],
+        'Loyal Party Member': ['"The party should decide chairs, not deals."', '"I won\'t trade my integrity for a title."'],
+        'Swing Voter': ['"That seems unlikely. I\'ll believe it later."', '"Too much uncertainty."'],
+        Ideological: ['"I won\'t be bought with a title."', '"No. Power shouldn\'t corrupt my judgment."'],
+        default: ['"I don\'t trust you can make that happen."']
+      }
+    }
+  },
+  floor: {
+    reciprocity: {
+      success: {
+        Principled: ['"Fair is fair. You support mine, I support yours."', '"Mutual respect. You have my vote."'],
+        Corrupt: ['"Quid pro quo. I respect that. Deal."', '"You scratch my back..."'],
+        Ambitious: ['"Smart trade. I accept."', '"A strategic alliance on this vote. Done."'],
+        'Loyal Party Member': ['"For the party\'s cohesion. Yes."', '"Party unity matters. I\'ll support it."'],
+        'Swing Voter': ['"You help me, I help you. Fair enough."', '"Alright, I can work with that."'],
+        Ideological: ['"If our goals align on this, yes."', '"A principled agreement. I\'m in."'],
+        default: ['"Alright, you have my vote."']
+      },
+      failure: {
+        Principled: ['"I vote based on the bill, not on deals."', '"No trade. I decide each vote on its merits."'],
+        Corrupt: ['"That offer doesn\'t do much for me."', '"I need something more tangible."'],
+        Ambitious: ['"I want more than a vote promise."', '"Not enough. Try something else."'],
+        'Loyal Party Member': ['"I need to see how the party feels first."', '"Not yet. Let me think about it."'],
+        'Swing Voter': ['"I\'m not comfortable with vote trading."', '"I\'ll pass for now."'],
+        Ideological: ['"I don\'t trade votes. Period."', '"No. My vote isn\'t currency."'],
+        default: ['"No deal."']
+      }
+    },
+    position: {
+      success: {
+        Principled: ['"A committee seat would let me do more good. I accept."', '"A position to effect change? Yes."'],
+        Corrupt: ['"A seat at the table. I like it. Deal."', '"Now THAT is an offer. You have my vote."'],
+        Ambitious: ['"A committee position? You have my support."', '"I\'ve been wanting a spot. Done."'],
+        'Loyal Party Member': ['"To better serve the party. I accept."', '"A seat to advance our agenda. Yes."'],
+        'Swing Voter': ['"A position? That changes things. I\'m in."', '"Alright, that\'s meaningful. Deal."'],
+        Ideological: ['"A seat to push our shared values. I agree."', '"A position to fight for what\'s right. Yes."'],
+        default: ['"A position? You have a deal."']
+      },
+      failure: {
+        Principled: ['"I don\'t trade votes for positions."', '"That\'s not why I\'m here."'],
+        Corrupt: ['"Promises are cheap. Show me."', '"I\'ve heard that before. No."'],
+        Ambitious: ['"Prove you can deliver first."', '"When you\'re Speaker, we\'ll negotiate."'],
+        'Loyal Party Member': ['"Let\'s see what the party leadership says."', '"I\'m not comfortable with that arrangement."'],
+        'Swing Voter': ['"That\'s a big if. I\'ll pass."', '"Too uncertain for me."'],
+        Ideological: ['"I won\'t be bought with titles."', '"No. Power shouldn\'t sway my judgment."'],
+        default: ['"Not good enough."']
+      }
+    },
+    pressure: {
+      success: {
+        Principled: ['"Fine. But I won\'t forget this."', '"You leave me no choice. One time."'],
+        Corrupt: ['"Alright, you\'ve made your point. I\'ll comply."', '"Fine. But you owe me."'],
+        Ambitious: ['"Careful. I have a long memory. But fine."', '"You play hardball. I respect that. One vote."'],
+        'Loyal Party Member': ['"For party harmony. But don\'t push again."', '"Fine. This once."'],
+        'Swing Voter': ['"Whoa, okay. I\'ll vote your way."', '"No need for threats. I\'ll do it."'],
+        Ideological: ['"I yield. But this doesn\'t change my principles."', '"Fine. But only because I pick my battles."'],
+        default: ['"Fine. You win this round."']
+      },
+      failure: {
+        Principled: ['"You think you can bully me? Get out."', '"Threats won\'t work on me. Leave."'],
+        Corrupt: ['"You threaten me? I have ways of making you regret that."', '"Big mistake. I don\'t respond to threats."'],
+        Ambitious: ['"You think pressure works on me? Wrong move."', '"I don\'t forget enemies. Walk away."'],
+        'Loyal Party Member': ['"The party won\'t stand for strong-arm tactics."', '"This isn\'t how we operate. No."'],
+        'Swing Voter': ['"Wow. That\'s not how you get my vote."', '"Threatening me? Really? No."'],
+        Ideological: ['"I won\'t be intimidated. Ever."', '"Pressure reveals your true character. And it\'s ugly."'],
+        default: ['"No. And I won\'t forget this."']
+      }
+    }
+  }
 };
 
 // ============================================================
@@ -1630,9 +1809,9 @@ window.backToChoiceScreen = function() {
 // ============================================================
 
 function renderFloorVotePath(state) {
-  const { member, step, context } = state;
+  const { member } = state;
   const gameState = window.__gameState;
-  const bill = gameState.bills.find(b => b.id === context.billId);
+  const bill = gameState.bills.find(b => b.id === state.context.billId);
   let html = '';
 
   // Bill context banner
@@ -1645,47 +1824,71 @@ function renderFloorVotePath(state) {
     </div>`;
   }
 
-  if (step === 0) {
-    html += '<h4 style="color:#f39c12; margin:12px 0 8px 0;">🗳️ Convince Floor Vote</h4>';
-    html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">How do you want to persuade ${member.name} on <strong>${bill ? bill.name : 'the bill'}</strong>?</p>`;
-
-    const approaches = [
-      { id: 'reciprocity', label: '🤝 Promise Reciprocity', desc: '"I\'ll vote with you on your next bill"', color: '#2ecc71' },
-      { id: 'position', label: '👑 Promise Position', desc: '"I\'ll give you a committee seat/chair if I become Speaker"', color: '#9b59b6' },
-      { id: 'pressure', label: '⚡ Pressure', desc: '"I\'ll vote against your bills if you don\'t help me"', color: '#e74c3c' }
-    ];
-
-    approaches.forEach(a => {
-      const chance = calcFloorVoteApproach(a.id, member, gameState.player, gameState);
-      const pct = Math.round(chance * 100);
-      html += `<div class="modal-option" onclick="resolveFloorApproach('${a.id}')" style="border-left:3px solid ${a.color};">
-        <div class="opt-name">${a.label}</div>
-        <div class="opt-detail" style="color:#888; font-size:0.85em;">${a.desc}</div>
-        <div style="color:${pct >= 50 ? '#2ecc71' : pct >= 30 ? '#f39c12' : '#e74c3c'}; font-size:0.8em; margin-top:4px;">Success chance: ~${pct}%</div>
-      </div>`;
-    });
-
-    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
-  } else if (step === 1) {
-    const result = state.approachResults;
-    if (result.success) {
-      html += `<div style="padding:16px; background:rgba(46,204,113,0.1); border-radius:8px; border:1px solid #2ecc71; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#2ecc71;">✅ ${member.name} agrees!</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
-      </div>`;
-    } else {
-      html += `<div style="padding:16px; background:rgba(231,76,60,0.1); border-radius:8px; border:1px solid #e74c3c; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#e74c3c;">❌ ${member.name} refuses</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
-      </div>`;
-    }
-    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()">← Try Another Approach</button>`;
+  if (member.lobbied && member.lobbiedBillId === state.context.billId) {
+    html += `<div style="padding:16px; background:rgba(46,204,113,0.1); border-radius:8px; border:1px solid #2ecc71; margin-bottom:12px;">
+      <div style="font-weight:600; color:#2ecc71;">✅ Already Convinced</div>
+      <p style="color:#888; margin-top:4px;">${member.name} has already agreed to support this bill on the floor.</p>
+    </div>`;
+    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()">← Back</button>`;
+    return html;
   }
 
+  const used = state.usedOffers || {};
+  const approaches = buildFloorApproaches(member, bill, gameState);
+  const untried = approaches.filter(a => !used[a.id]);
+
+  if (untried.length === 0) {
+    html += `<div style="padding:16px; background:rgba(231,76,60,0.1); border-radius:8px; border:1px solid #e74c3c; margin-bottom:12px;">
+      <div style="font-weight:600; color:#e74c3c;">All Approaches Failed</div>
+      <p style="color:#888; margin-top:4px;">${member.name} has rejected every approach. You can't sway them on this bill.</p>
+    </div>`;
+    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()">← Back</button>`;
+    return html;
+  }
+
+  html += '<h4 style="color:#f39c12; margin:12px 0 8px 0;">🗳️ Convince Floor Vote</h4>';
+  html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">Choose how to persuade ${member.name}:</p>`;
+
+  untried.forEach(a => {
+    html += `<div class="modal-option" onclick="resolveFloorOffer('${a.id}')" style="border-left:3px solid ${a.color};">
+      <div class="opt-name">${a.icon} ${a.label}</div>
+      <div class="opt-detail" style="color:#888; font-size:0.85em;">${a.desc}</div>
+      <div style="color:${a.pct >= 50 ? '#2ecc71' : a.pct >= 30 ? '#f39c12' : '#e74c3c'}; font-size:0.8em; margin-top:4px;">~${a.pct}% chance</div>
+    </div>`;
+  });
+
+  html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
   return html;
 }
 
-window.resolveFloorApproach = function(approach) {
+function buildFloorApproaches(member, bill, gameState) {
+  const approaches = [];
+
+  const recChance = calcFloorVoteApproach('reciprocity', member, gameState.player, gameState);
+  approaches.push({
+    id: 'reciprocity', icon: '🤝', label: 'Promise Reciprocity',
+    desc: '"I\'ll vote with you on your next bill"',
+    chance: recChance, pct: Math.round(recChance * 100), color: '#2ecc71'
+  });
+
+  const posChance = calcFloorVoteApproach('position', member, gameState.player, gameState);
+  approaches.push({
+    id: 'position', icon: '👑', label: 'Promise Position',
+    desc: '"I\'ll give you a committee seat if I become Speaker"',
+    chance: posChance, pct: Math.round(posChance * 100), color: '#9b59b6'
+  });
+
+  const presChance = calcFloorVoteApproach('pressure', member, gameState.player, gameState);
+  approaches.push({
+    id: 'pressure', icon: '⚡', label: 'Apply Pressure',
+    desc: '"I\'ll vote against your bills if you don\'t help me"',
+    chance: presChance, pct: Math.round(presChance * 100), color: '#e74c3c'
+  });
+
+  return approaches;
+}
+
+window.resolveFloorOffer = function(approach) {
   const state = window.__interactionState;
   const gameState = window.__gameState;
   const { member, context } = state;
@@ -1696,21 +1899,31 @@ window.resolveFloorApproach = function(approach) {
     return;
   }
 
+  if (state.usedOffers[approach]) return;
+  if (member.lobbied && member.lobbiedBillId === context.billId) return;
+
   const chance = calcFloorVoteApproach(approach, member, gameState.player, gameState);
   const success = Math.random() < chance;
 
   gameState.actionsLeft--;
+  state.usedOffers[approach] = true;
+
+  const playerMsg = approach === 'reciprocity' ? '"I\'ll vote with you on your next bill. Support me on this one."'
+    : approach === 'position' ? '"I can get you a committee position when I\'m Speaker. Help me here."'
+    : '"I\'ll remember who helped me — and who didn\'t."';
+
+  state.chatMessages.push({ sender: 'player', text: playerMsg });
 
   if (success) {
-    // Mark member as lobbied for this bill
+    const respText = generateChatResponse(member, 'floor', true, approach);
+    state.chatMessages.push({ sender: 'member', text: respText });
+
     member.lobbied = true;
     member.lobbyResult = 'support';
     member.lobbiedBillId = context.billId;
     member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 5);
 
-    let msg = '';
     if (approach === 'reciprocity') {
-      // Track promise
       const bill = gameState.bills.find(b => b.id === context.billId);
       gameState.promises.push({
         memberName: member.name,
@@ -1719,7 +1932,6 @@ window.resolveFloorApproach = function(approach) {
         turnMade: gameState.turn,
         fulfilled: false
       });
-      msg = `${member.name} agrees. "Alright, I'll trust you on this. You owe me one." — Favor +5. Promise tracked: vote with them next time.`;
     } else if (approach === 'position') {
       gameState.promisedPositions.push({
         memberName: member.name,
@@ -1727,24 +1939,14 @@ window.resolveFloorApproach = function(approach) {
         committeeId: null,
         fulfilled: false
       });
-      msg = `${member.name} agrees. "A committee seat? Now you're talking. You have my vote." — Favor +5. Promise tracked: committee position if you become Speaker.`;
-    } else {
-      msg = `${member.name} grudgingly agrees. "Fine, fine. Don't make me regret this." — Favor +5.`;
     }
-
-    state.approachResults = { success: true, message: msg, approach };
   } else {
+    const respText = generateChatResponse(member, 'floor', false, approach);
+    state.chatMessages.push({ sender: 'member', text: respText });
     member.favorWithPlayer = Math.max(0, (member.favorWithPlayer || 0) - 3);
-    let msg = '';
-    if (approach === 'pressure') {
-      msg = `${member.name} resents the threat. "You think you can bully me? Get out of my office." — Favor -3.`;
-    } else {
-      msg = `${member.name} isn't convinced. "I'll think about it." (They won't.) — Favor -3.`;
-    }
-    state.approachResults = { success: false, message: msg, approach };
   }
 
-  state.step = 1;
+  updateUI(gameState);
   renderInteractionModal(state);
 };
 
@@ -1769,58 +1971,60 @@ function renderCommitteeVotePath(state) {
   }
 
   if (step === 0) {
-    html += '<h4 style="color:#3498db; margin:12px 0 8px 0;">🏛️ Committee Negotiation</h4>';
-
     if (demands.length === 0) {
-      // Member has no demands — might just agree or reject outright
       const stance = getMemberCommitteeStance(member, bill, gameState.player, gameState.alliances);
       if (stance >= 0.5) {
-        html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} is already leaning toward supporting this bill.</p>`;
+        html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} seems supportive already.</p>`;
         html += `<div class="modal-option" onclick="resolveCommitteeVote(true)" style="border-left:3px solid #2ecc71;">
           <div class="opt-name">🤝 Confirm Support</div>
           <div class="opt-detail">Ask them to commit their yes vote</div>
         </div>`;
       } else {
-        html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} says: "I'm not interested in this bill. Come back with something better."</p>`;
+        html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} isn't interested. Come back with something better.</p>`;
         html += `<div class="modal-option" onclick="resolveCommitteeVote(false)" style="border-left:3px solid #e74c3c; opacity:0.6;">
           <div class="opt-name">😔 Walk Away</div>
           <div class="opt-detail">This member won't budge without changes</div>
         </div>`;
       }
     } else {
-      // Member has demands
-      html += `<p style="color:#f39c12; font-size:0.85em; margin-bottom:8px;">${member.name} says: "I might vote yes, but I need some changes first..."</p>`;
-
       demands.forEach((d, i) => {
         const accepted = demandsAccepted.includes(i);
+        const rejected = (state.demandsRejected || []).includes(i);
         const icon = d.type.includes('add') ? '➕' : d.type.includes('remove') ? '➖' : '💰';
-        const statusColor = accepted ? '#2ecc71' : '#f39c12';
-        const statusText = accepted ? '✅ Accepted' : '⏳ Pending';
+        let bubbleClass = 'chat-message member demand';
+        let actionsHtml = '';
+        let statusText = '';
 
-        html += `<div style="padding:10px 12px; background:rgba(0,0,0,0.2); border-radius:6px; margin-bottom:8px; border-left:3px solid ${statusColor};">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <span>${icon} ${d.desc}</span>
-            <span style="color:${statusColor}; font-size:0.8em;">${statusText}</span>
-          </div>
-          ${!accepted ? `<div style="margin-top:8px; display:flex; gap:8px;">
-            <button class="lobby-btn" onclick="acceptDemand(${i})" style="padding:4px 10px; font-size:0.8em; background:#2ecc71;">Accept</button>
-            <button class="lobby-btn" onclick="rejectDemand(${i})" style="padding:4px 10px; font-size:0.8em; background:#e74c3c;">Reject</button>
-          </div>` : ''}
+        if (accepted) {
+          statusText = '<span style="color:#2ecc71; font-size:0.8em;">✅ Accepted</span>';
+        } else if (rejected) {
+          statusText = '<span style="color:#e74c3c; font-size:0.8em;">❌ Rejected</span>';
+        } else {
+          statusText = '<span style="color:#f39c12; font-size:0.8em;">⏳ Pending</span>';
+          actionsHtml = `<div style="margin-top:6px; display:flex; gap:6px;">
+            <button class="chat-demand-btn accept" onclick="acceptDemand(${i})">Accept</button>
+            <button class="chat-demand-btn reject" onclick="rejectDemand(${i})">Reject</button>
+          </div>`;
+        }
+
+        html += `<div class="${bubbleClass}">
+          <div>${icon} ${d.desc}</div>
+          ${statusText}
+          ${actionsHtml}
         </div>`;
       });
 
-      // Show "Make Offer" once all demands are resolved
-      const allResolved = demands.every((_, i) => demandsAccepted.includes(i) || state.demandsRejected?.includes(i));
+      const allResolved = demands.every((_, i) => demandsAccepted.includes(i) || (state.demandsRejected || []).includes(i));
       if (allResolved) {
         const allAccepted = demands.every((_, i) => demandsAccepted.includes(i));
         if (allAccepted) {
           html += `<div class="modal-option" onclick="resolveCommitteeVote(true)" style="border-left:3px solid #2ecc71; margin-top:12px;">
-            <div class="opt-name">✅ Make Offer — All Changes Accepted</div>
+            <div class="opt-name">✅ Make Offer — Accept All Changes</div>
             <div class="opt-detail">Present the modified bill to ${member.name}</div>
           </div>`;
         } else {
           html += `<div class="modal-option" onclick="resolveCommitteeVote(false)" style="border-left:3px solid #e74c3c; margin-top:12px; opacity:0.6;">
-            <div class="opt-name">❌ Walk Away — Demands Rejected</div>
+            <div class="opt-name">❌ Walk Away — Some Demands Rejected</div>
             <div class="opt-detail">${member.name} won't agree without their changes</div>
           </div>`;
         }
@@ -1828,20 +2032,21 @@ function renderCommitteeVotePath(state) {
     }
 
     html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
+
   } else if (step === 1) {
     const result = state.committeeResult;
     if (result.success) {
-      html += `<div style="padding:16px; background:rgba(46,204,113,0.1); border-radius:8px; border:1px solid #2ecc71; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#2ecc71;">✅ ${member.name} votes YES!</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
+      html += `<div class="chat-message member" style="border-left:3px solid #2ecc71;">
+        "Fine. The changes look good. I'll vote YES."
       </div>`;
+      html += `<p style="color:#888; font-size:0.85em; margin-top:8px;">${result.message}</p>`;
     } else {
-      html += `<div style="padding:16px; background:rgba(231,76,60,0.1); border-radius:8px; border:1px solid #e74c3c; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#e74c3c;">❌ ${member.name} votes NO</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
+      html += `<div class="chat-message member" style="border-left:3px solid #e74c3c;">
+        "No. I can't support this."
       </div>`;
+      html += `<p style="color:#888; font-size:0.85em; margin-top:8px;">${result.message}</p>`;
     }
-    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()">← Try Another Approach</button>`;
+    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
   }
 
   return html;
@@ -1852,6 +2057,10 @@ window.acceptDemand = function(demandIdx) {
   if (!state.demandsAccepted) state.demandsAccepted = [];
   if (!state.demandsAccepted.includes(demandIdx)) {
     state.demandsAccepted.push(demandIdx);
+    const demand = state.demands[demandIdx];
+    if (demand) {
+      state.chatMessages.push({ sender: 'player', text: `"Fine, I'll accept: ${demand.desc}"` });
+    }
   }
   renderInteractionModal(state);
 };
@@ -1861,6 +2070,10 @@ window.rejectDemand = function(demandIdx) {
   if (!state.demandsRejected) state.demandsRejected = [];
   if (!state.demandsRejected.includes(demandIdx)) {
     state.demandsRejected.push(demandIdx);
+    const demand = state.demands[demandIdx];
+    if (demand) {
+      state.chatMessages.push({ sender: 'player', text: `"No, I won't do that."` });
+    }
   }
   renderInteractionModal(state);
 };
@@ -1879,18 +2092,21 @@ window.resolveCommitteeVote = function(willOffer) {
   gameState.actionsLeft--;
 
   if (!willOffer) {
-    // Walk away
+    state.chatMessages.push({ sender: 'player', text: '"Fine. Forget it."' });
+    state.chatMessages.push({ sender: 'member', text: '"Then we have nothing to discuss."' });
     member.favorWithPlayer = Math.max(0, (member.favorWithPlayer || 0) - 2);
     state.committeeResult = {
       success: false,
       message: `Negotiation failed. ${member.name} remains opposed. Favor -2.`
     };
     state.step = 1;
+    updateUI(gameState);
     renderInteractionModal(state);
     return;
   }
 
-  // Apply accepted demands to the bill
+  state.chatMessages.push({ sender: 'player', text: '"Alright, I accept your terms. Do we have a deal?"' });
+
   const bill = gameState.bills.find(b => b.id === context.billId);
   const appliedChanges = [];
 
@@ -1921,24 +2137,25 @@ window.resolveCommitteeVote = function(willOffer) {
     }
   });
 
-  // Recalculate difficulty
   if (bill) {
     recalcBillDifficulty(bill);
     recalcBillProvisionDifficulty(bill);
   }
 
-  // Member agrees
   member.lobbied = true;
   member.lobbyResult = 'support';
   member.lobbiedBillId = context.billId;
   member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 10);
 
-  const changeText = appliedChanges.length > 0 ? `<br>Changes made:<br>• ${appliedChanges.join('<br>• ')}` : '';
+  const changeText = appliedChanges.length > 0 ? ` Changes: ${appliedChanges.join(', ')}` : '';
+  state.chatMessages.push({ sender: 'member', text: `"You've got a deal. I'll vote YES."${changeText}` });
+
   state.committeeResult = {
     success: true,
-    message: `${member.name} agrees to vote YES. Favor +10.${changeText}`
+    message: `${member.name} agrees to vote YES. Favor +10.${changeText ? '<br>' + changeText : ''}`
   };
   state.step = 1;
+  updateUI(gameState);
   renderInteractionModal(state);
 };
 
@@ -1947,7 +2164,7 @@ window.resolveCommitteeVote = function(willOffer) {
 // ============================================================
 
 function renderAlliancePath(state) {
-  const { member, allianceStep } = state;
+  const { member } = state;
   const gameState = window.__gameState;
   let html = '';
 
@@ -1961,83 +2178,110 @@ function renderAlliancePath(state) {
     return html;
   }
 
-  html += '<h4 style="color:#9b59b6; margin:12px 0 8px 0;">🤝 Join Alliance</h4>';
+  const used = state.usedOffers || {};
+  const offers = buildAllianceOffers(member, gameState);
+  const untried = offers.filter(o => !used[o.id]);
 
-  if (allianceStep === 0) {
-    // Step 0: Ask normally
-    const stance = getMemberCommitteeStance(member, { left: 0, difficulty: 0.5, provisions: [], amendments: [] }, gameState.player, gameState.alliances);
-    const favor = member.favorWithPlayer || 0;
-    const partyMatch = member.party === gameState.player.party;
-    let askChance = 0.2;
-    askChance += favor / 300;
-    askChance += (gameState.player.influence / 500) * 0.15;
-    askChance += partyMatch ? 0.1 : -0.05;
-    if (member.personality.type === 'Loyal Party Member' && partyMatch) askChance += 0.15;
-    if (member.personality.type === 'Swing Voter') askChance += 0.1;
-    askChance = clamp(askChance, 0.05, 0.8);
-    const pct = Math.round(askChance * 100);
-
-    html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">Approach ${member.name} about joining your coalition.</p>`;
-    html += `<div class="modal-option" onclick="resolveAllianceStep(0)" style="border-left:3px solid #9b59b6;">
-      <div class="opt-name">🤝 Ask Directly</div>
-      <div class="opt-detail">"Would you consider joining my coalition?"</div>
-      <div style="color:${pct >= 50 ? '#2ecc71' : '#f39c12'}; font-size:0.8em; margin-top:4px;">~${pct}% chance</div>
+  if (untried.length === 0) {
+    html += `<div style="padding:16px; background:rgba(231,76,60,0.1); border-radius:8px; border:1px solid #e74c3c; margin-bottom:12px;">
+      <div style="font-weight:600; color:#e74c3c;">All Offers Exhausted</div>
+      <p style="color:#888; margin-top:4px;">${member.name} has rejected every approach. You can't recruit them right now.</p>
     </div>`;
-
-    html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
-  } else if (allianceStep === 1) {
-    // Step 1: Offer vote promise
-    html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} wasn't convinced by a simple ask. Try offering something...</p>`;
-    html += `<div class="modal-option" onclick="resolveAllianceStep(1)" style="border-left:3px solid #2ecc71;">
-      <div class="opt-name">📜 Offer Vote Promise</div>
-      <div class="opt-detail">"I'll vote with you on your next bill. Deal?"</div>
-      <div style="color:#f39c12; font-size:0.8em; margin-top:4px;">Better odds — tangible benefit</div>
-    </div>`;
-  } else if (allianceStep === 2) {
-    // Step 2: Offer position
-    html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">${member.name} still isn't biting. One last card to play...</p>`;
-
-    // Check available committees
-    const availableCommittees = Object.values(gameState.committees)
-      .filter(c => !c.members.includes(member.name) && c.members.length < c.seats);
-    const memberCommittees = Object.values(gameState.committees)
-      .filter(c => c.members.includes(member.name) && c.chair !== member.name);
-
-    if (availableCommittees.length > 0 || memberCommittees.length > 0) {
-      html += `<div class="modal-option" onclick="resolveAllianceStep(2, 'member')" style="border-left:3px solid #f39c12;">
-        <div class="opt-name">🏛️ Promise Committee Seat</div>
-        <div class="opt-detail">"I'll get you on a committee if I become Speaker."</div>
-        <div style="color:#f39c12; font-size:0.8em; margin-top:4px;">Strongest offer — high commitment</div>
-      </div>`;
-      html += `<div class="modal-option" onclick="resolveAllianceStep(2, 'chair')" style="border-left:3px solid #e74c3c;">
-        <div class="opt-name">👑 Promise Committee Chair</div>
-        <div class="opt-detail">"I'll make you chair of a committee if I become Speaker."</div>
-        <div style="color:#e74c3c; font-size:0.8em; margin-top:4px;">Maximum commitment — highest chance</div>
-      </div>`;
-    } else {
-      html += `<p style="color:#e74c3c; font-size:0.85em;">No committee positions available to offer.</p>`;
-    }
-  } else if (allianceStep === 3) {
-    // Final result
-    const result = state.allianceResult;
-    if (result.success) {
-      html += `<div style="padding:16px; background:rgba(46,204,113,0.1); border-radius:8px; border:1px solid #2ecc71; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#2ecc71;">✅ Alliance Formed!</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
-      </div>`;
-    } else {
-      html += `<div style="padding:16px; background:rgba(231,76,60,0.1); border-radius:8px; border:1px solid #e74c3c; margin-bottom:12px;">
-        <div style="font-size:1.1em; font-weight:600; color:#e74c3c;">❌ Rejected</div>
-        <p style="color:#888; margin-top:8px;">${result.message}</p>
-      </div>`;
-    }
     html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()">← Back</button>`;
+    return html;
   }
 
+  html += '<h4 style="color:#9b59b6; margin:12px 0 8px 0;">🤝 Recruit to Coalition</h4>';
+  html += `<p style="color:#888; font-size:0.85em; margin-bottom:12px;">Choose an offer to present to ${member.name}:</p>`;
+
+  untried.forEach(o => {
+    html += `<div class="modal-option" onclick="resolveAllianceOffer('${o.id}')" style="border-left:3px solid ${o.color};">
+      <div class="opt-name">${o.icon} ${o.label}</div>
+      <div class="opt-detail" style="color:#888; font-size:0.85em;">${o.desc}</div>
+      <div style="color:${o.pct >= 50 ? '#2ecc71' : o.pct >= 30 ? '#f39c12' : '#e74c3c'}; font-size:0.8em; margin-top:4px;">~${o.pct}% chance</div>
+    </div>`;
+  });
+
+  html += `<button class="modal-btn secondary" onclick="backToChoiceScreen()" style="margin-top:12px;">← Back</button>`;
   return html;
 }
 
-window.resolveAllianceStep = function(step, offerType) {
+function buildAllianceOffers(member, gameState) {
+  const favor = member.favorWithPlayer || 0;
+  const partyMatch = member.party === gameState.player.party;
+
+  const offers = [];
+
+  // Ask Directly
+  let askChance = 0.2;
+  askChance += favor / 300;
+  askChance += (gameState.player.influence / 500) * 0.15;
+  askChance += partyMatch ? 0.1 : -0.05;
+  if (member.personality.type === 'Loyal Party Member' && partyMatch) askChance += 0.15;
+  if (member.personality.type === 'Swing Voter') askChance += 0.1;
+  if (member.personality.type === 'Corrupt') askChance += 0.05;
+  askChance = clamp(askChance, 0.05, 0.8);
+  offers.push({
+    id: 'ask', icon: '🤝', label: 'Ask Directly',
+    desc: '"Join my coalition?"',
+    chance: askChance, pct: Math.round(askChance * 100), color: '#9b59b6'
+  });
+
+  // Vote Promise
+  let voteChance = 0.35;
+  voteChance += favor / 250;
+  voteChance += (gameState.player.influence / 500) * 0.15;
+  if (member.personality.type === 'Ambitious') voteChance += 0.15;
+  if (member.personality.type === 'Corrupt') voteChance += 0.1;
+  if (member.personality.type === 'Swing Voter') voteChance += 0.1;
+  if (member.personality.type === 'Principled') voteChance += 0.05;
+  voteChance = clamp(voteChance, 0.1, 0.85);
+  offers.push({
+    id: 'vote', icon: '📜', label: 'Offer Vote Promise',
+    desc: '"I\'ll vote with you on your next bill."',
+    chance: voteChance, pct: Math.round(voteChance * 100), color: '#2ecc71'
+  });
+
+  // Committee Seat (need available committee with a free seat)
+  const availableCommittees = Object.values(gameState.committees)
+    .filter(c => !c.members.includes(member.name) && c.members.length < c.seats);
+  const memberCommittees = Object.values(gameState.committees)
+    .filter(c => c.members.includes(member.name) && c.chair !== member.name);
+
+  if (availableCommittees.length > 0 || memberCommittees.length > 0) {
+    let seatChance = 0.5;
+    seatChance += favor / 200;
+    seatChance += (gameState.player.influence / 400) * 0.2;
+    if (member.personality.type === 'Ambitious') seatChance += 0.25;
+    if (member.personality.type === 'Loyal Party Member') seatChance += 0.1;
+    seatChance = clamp(seatChance, 0.15, 0.9);
+    offers.push({
+      id: 'seat', icon: '🏛️', label: 'Promise Committee Seat',
+      desc: '"I\'ll get you on a committee if I become Speaker."',
+      chance: seatChance, pct: Math.round(seatChance * 100), color: '#f39c12'
+    });
+
+    // Committee Chair (if member is on at least one committee)
+    if (memberCommittees.length > 0) {
+      let chairChance = 0.5;
+      chairChance += favor / 200;
+      chairChance += (gameState.player.influence / 400) * 0.2;
+      if (member.personality.type === 'Ambitious') chairChance += 0.25;
+      if (member.personality.type === 'Loyal Party Member') chairChance += 0.1;
+      chairChance += 0.15; // chair bonus
+      chairChance = clamp(chairChance, 0.15, 0.9);
+      offers.push({
+        id: 'chair', icon: '👑', label: 'Promise Committee Chair',
+        desc: '"I\'ll make you chair of a committee if I become Speaker."',
+        chance: chairChance, pct: Math.round(chairChance * 100), color: '#e74c3c'
+      });
+    }
+  }
+
+  return offers;
+}
+
+window.resolveAllianceOffer = function(offerType) {
   const state = window.__interactionState;
   const gameState = window.__gameState;
   const { member } = state;
@@ -2048,47 +2292,33 @@ window.resolveAllianceStep = function(step, offerType) {
     return;
   }
 
+  if (state.usedOffers[offerType]) return;
+
+  const offers = buildAllianceOffers(member, gameState);
+  const offer = offers.find(o => o.id === offerType);
+  if (!offer) return;
+
   gameState.actionsLeft--;
+  state.usedOffers[offerType] = true;
 
-  if (step === 0) {
-    // Ask directly
-    let chance = 0.2;
-    chance += (member.favorWithPlayer || 0) / 300;
-    chance += (gameState.player.influence / 500) * 0.15;
-    if (member.party === gameState.player.party) chance += 0.1;
-    else chance -= 0.05;
-    if (member.personality.type === 'Loyal Party Member' && member.party === gameState.player.party) chance += 0.15;
-    if (member.personality.type === 'Swing Voter') chance += 0.1;
-    if (member.personality.type === 'Corrupt') chance += 0.05;
-    chance = clamp(chance, 0.05, 0.8);
+  const success = Math.random() < offer.chance;
 
-    if (Math.random() < chance) {
-      // Success
-      gameState.alliances[member.name] = { loyal: true, joinedTurn: gameState.turn };
-      member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 15);
-      member.loyalty = clamp((member.loyalty || 0) + 20, 0, 100);
-      state.allianceResult = { success: true, message: `${member.name} agrees! "Alright, I'm in. Let's work together." — Favor +15, Loyalty +20.` };
-      state.allianceStep = 3;
-    } else {
-      state.allianceStep = 1;
-    }
-    renderInteractionModal(state);
+  const playerMsg = offerType === 'ask' ? '"Would you consider joining my coalition?"'
+    : offerType === 'vote' ? '"I\'ll vote with you on your next bill. Deal?"'
+    : offerType === 'seat' ? '"I can get you on a committee if I become Speaker."'
+    : '"I could make you a committee chair when I\'m Speaker."';
 
-  } else if (step === 1) {
-    // Offer vote promise
-    let chance = 0.35;
-    chance += (member.favorWithPlayer || 0) / 250;
-    chance += (gameState.player.influence / 500) * 0.15;
-    if (member.personality.type === 'Ambitious') chance += 0.15;
-    if (member.personality.type === 'Corrupt') chance += 0.1;
-    if (member.personality.type === 'Swing Voter') chance += 0.1;
-    if (member.personality.type === 'Principled') chance += 0.05;
-    chance = clamp(chance, 0.1, 0.85);
+  state.chatMessages.push({ sender: 'player', text: playerMsg });
 
-    if (Math.random() < chance) {
-      gameState.alliances[member.name] = { loyal: true, joinedTurn: gameState.turn };
-      member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 10);
-      member.loyalty = clamp((member.loyalty || 0) + 15, 0, 100);
+  if (success) {
+    const respText = generateChatResponse(member, 'alliance', true, offerType);
+    state.chatMessages.push({ sender: 'member', text: respText });
+
+    gameState.alliances[member.name] = { loyal: true, joinedTurn: gameState.turn };
+    member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 15);
+    member.loyalty = clamp((member.loyalty || 0) + 20, 0, 100);
+
+    if (offerType === 'vote') {
       gameState.promises.push({
         memberName: member.name,
         type: 'vote_reciprocity',
@@ -2096,45 +2326,22 @@ window.resolveAllianceStep = function(step, offerType) {
         turnMade: gameState.turn,
         fulfilled: false
       });
-      state.allianceResult = { success: true, message: `${member.name} accepts! "A deal's a deal. You vote with me, I vote with you." — Favor +10. Promise tracked: vote reciprocity.` };
-      state.allianceStep = 3;
-    } else {
-      state.allianceStep = 2;
-    }
-    renderInteractionModal(state);
-
-  } else if (step === 2) {
-    // Offer position
-    let chance = 0.5;
-    chance += (member.favorWithPlayer || 0) / 200;
-    chance += (gameState.player.influence / 400) * 0.2;
-    if (member.personality.type === 'Ambitious') chance += 0.25;
-    if (member.personality.type === 'Loyal Party Member') chance += 0.1;
-    if (offerType === 'chair') chance += 0.15;
-    chance = clamp(chance, 0.15, 0.9);
-
-    if (Math.random() < chance) {
-      gameState.alliances[member.name] = { loyal: true, joinedTurn: gameState.turn };
-      member.favorWithPlayer = Math.min(100, (member.favorWithPlayer || 0) + 10);
-      member.loyalty = clamp((member.loyalty || 0) + 20, 0, 100);
-
+    } else if (offerType === 'seat' || offerType === 'chair') {
       gameState.promisedPositions.push({
         memberName: member.name,
         position: offerType,
         committeeId: null,
         fulfilled: false
       });
-
-      const posLabel = offerType === 'chair' ? 'committee chair' : 'committee seat';
-      state.allianceResult = { success: true, message: `${member.name} is thrilled! "A ${posLabel}? You have yourself a deal!" — Favor +10, Loyalty +20. Promise tracked: ${posLabel} if you become Speaker.` };
-      state.allianceStep = 3;
-    } else {
-      member.favorWithPlayer = Math.max(0, (member.favorWithPlayer || 0) - 5);
-      state.allianceResult = { success: false, message: `${member.name} still refuses. "I don't believe you can deliver. Don't waste my time." — Favor -5.` };
-      state.allianceStep = 3;
     }
-    renderInteractionModal(state);
+  } else {
+    const respText = generateChatResponse(member, 'alliance', false, offerType);
+    state.chatMessages.push({ sender: 'member', text: respText });
+    member.favorWithPlayer = Math.max(0, (member.favorWithPlayer || 0) - 5);
   }
+
+  updateUI(gameState);
+  renderInteractionModal(state);
 };
 
 // ============================================================

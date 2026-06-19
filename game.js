@@ -2180,36 +2180,6 @@ function executeMediaSpeech(topicName, topicEmoji, inflMod, repMod, appMod, bill
 }
 
 // ============================================================
-// TRADE FAVOR
-// ============================================================
-function tradeFavor() {
-  if (GameState.actionsLeft <= 0) return;
-  if (GameState.player.politicalCapital < 3) {
-    addLog('failure', '❌ Trade Favor', 'Not enough political capital. You need at least 3.');
-    return;
-  }
-
-  GameState.actionsLeft--;
-  GameState.player.politicalCapital -= 3;
-
-  const target = pick(GameState.congress);
-  const favorGain = rand(10, 25);
-  target.favorWithPlayer += favorGain;
-  target.loyalty = clamp(target.loyalty + rand(5, 10), 0, 100);
-
-  const success = favorGain > 15;
-
-  if (success) {
-    GameState.player.influence += 2;
-    addLog('success', '🤝 Favor Traded', `You extend an olive branch to ${target.name}. They appreciate the gesture.<br><span style="color:#888;">Favor +${favorGain}</span>`);
-  } else {
-    addLog('failure', '🤝 Favor Rejected', `${target.name} remains unmoved by your overture.<br><span style="color:#888;">Favor +${favorGain} (marginal)</span>`);
-  }
-
-  updateUI();
-}
-
-// ============================================================
 // VIEW FUNCTIONS
 // ============================================================
 function viewMembers() {
@@ -2281,7 +2251,6 @@ function renderMemberDirectory(searchTerm) {
         <div class="lobby-actions" style="margin-top:6px;">
           ${canProposeAlliance ? `<button class="lobby-btn" onclick="closeModal(); openAllianceOfferModal(${memberIdx})">🤝 Make Offer</button>` : ''}
           ${isAllied ? `<button class="lobby-btn" onclick="closeModal(); strengthenAlliance(${memberIdx})">💪 Strengthen</button>` : ''}
-          <button class="lobby-btn" onclick="closeModal(); tradeFavorWithMember(${memberIdx})">🤝 Trade Favor</button>
         </div>
       </div>`;
     });

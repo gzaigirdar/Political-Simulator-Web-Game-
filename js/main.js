@@ -82,9 +82,6 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-media')?.addEventListener('click', () => {
     if (gameState) openSpeechModal('media', gameState);
   });
-  document.getElementById('btn-trade-favor')?.addEventListener('click', () => {
-    if (gameState) openLobbyModal(gameState); // tradeFavor is part of the lobby modal
-  });
   document.getElementById('btn-view-congress')?.addEventListener('click', () => {
     if (gameState) viewMembers(gameState);
   });
